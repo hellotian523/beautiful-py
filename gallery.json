@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "star_exposure",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "星轨长曝",
+      "desc": "倾斜的金蓝星轨绕北天旋转，细碎星光留下长曝光弧线。",
+      "url": "web/star-exposure/index.html",
+      "icon": "🌠"
+    },
+    {
       "id": "soap_constellation",
       "type": "web",
       "tag": "Web Canvas · 原创",
