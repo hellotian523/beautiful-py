@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 50 个精选与原创展示）
+## 📂 作品目录（共 51 个精选与原创展示）
 
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
@@ -26,6 +26,7 @@
 ### 🌐 Web 交互视觉展示（支持 GitHub Pages 在线运行）
 | 作品 | 路径 | 亮点 / 原作者说明 |
 | :--- | :--- | :--- |
+| **光栅海面** | [`web/raster-ocean/index.html`](web/raster-ocean/index.html) | 青蓝与玫红的透视网格随海浪起伏，远方的落日悬在深紫色地平线上。 |
 | **星轨长曝** | [`web/star-exposure/index.html`](web/star-exposure/index.html) | 倾斜的金蓝星轨绕北天旋转，细碎星光留下长曝光弧线。 |
 | **虹彩泡群** | [`web/soap-constellation/index.html`](web/soap-constellation/index.html) | 大小不同的肥皂泡轻轻浮动，边缘随光线转出不同色彩。 |
 | **折纸风阵** | [`web/paper-wind/index.html`](web/paper-wind/index.html) | 一排排双色纸片向风倾斜，折面随波依次翻转。 |

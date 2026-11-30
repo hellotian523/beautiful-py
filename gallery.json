@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "raster_ocean",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "光栅海面",
+      "desc": "青蓝与玫红的透视网格随海浪起伏，远方的落日悬在深紫色地平线上。",
+      "url": "web/raster-ocean/index.html",
+      "icon": "🌊"
+    },
+    {
       "id": "star_exposure",
       "type": "web",
       "tag": "Web Canvas · 原创",
