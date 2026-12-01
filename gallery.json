@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "diffraction_crown",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "衍射光冠",
+      "desc": "原创零依赖光谱细环干涉花冠，支持暂停与减弱动态偏好。",
+      "url": "web/diffraction-crown/index.html",
+      "icon": "💎"
+    },
+    {
       "id": "raster_ocean",
       "type": "web",
       "tag": "Web Canvas · 原创",
