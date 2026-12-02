@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "fiber_jelly",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "光纤水母",
+      "desc": "原创零依赖深海光纤水母，透明伞盖与蓝紫触须随时间舒展，支持暂停。",
+      "url": "web/fiber-jelly/index.html",
+      "icon": "🪼"
+    },
+    {
       "id": "diffraction_crown",
       "type": "web",
       "tag": "Web Canvas · 原创",

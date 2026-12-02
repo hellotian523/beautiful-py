@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 52 个精选与原创展示）
+## 📂 作品目录（共 53 个精选与原创展示）
 
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
@@ -26,6 +26,7 @@
 ### 🌐 Web 交互视觉展示（支持 GitHub Pages 在线运行）
 | 作品 | 路径 | 亮点 / 原作者说明 |
 | :--- | :--- | :--- |
+| **光纤水母** | [`web/fiber-jelly/index.html`](web/fiber-jelly/index.html) | 原创零依赖深海光纤水母，透明伞盖与蓝紫触须随时间舒展，支持暂停。 |
 | **衍射光冠** | [`web/diffraction-crown/index.html`](web/diffraction-crown/index.html) | 原创零依赖光谱细环干涉花冠，支持暂停与减弱动态偏好。 |
 | **光栅海面** | [`web/raster-ocean/index.html`](web/raster-ocean/index.html) | 青蓝与玫红的透视网格随海浪起伏，远方的落日悬在深紫色地平线上。 |
 | **星轨长曝** | [`web/star-exposure/index.html`](web/star-exposure/index.html) | 倾斜的金蓝星轨绕北天旋转，细碎星光留下长曝光弧线。 |
