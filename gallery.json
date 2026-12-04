@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "gyroscope_sphere",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "陀螺天球",
+      "desc": "原创零依赖金蓝经纬线框天球，透视旋转呈现机械陀螺结构，支持暂停与减弱动态偏好。",
+      "url": "web/gyroscope-sphere/index.html",
+      "icon": "🌐"
+    },
+    {
       "id": "fiber_jelly",
       "type": "web",
       "tag": "Web Canvas · 原创",

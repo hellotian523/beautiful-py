@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>陀螺天球</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #080e1c; color: #e8f3ff; font: 16px system-ui, sans-serif; }
+  header { padding: 1rem 1.25rem; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  p { margin: .5rem 0; color: #bacbe0; }
+  button { font: inherit; color: inherit; padding: .4rem .85rem; background: #152840; border: 1px solid #82a5ca; border-radius: .4rem; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #ffe0a0; outline-offset: 3px; }
+  canvas { display: block; width: min(100%, 74svh, 850px); height: auto; margin: auto; }
+</style>
+<header>
+  <h1>陀螺天球</h1>
+  <p>金蓝色经纬环交错旋转，在深空中构成一座机械天球。</p>
+  <button type="button">暂停动画</button>
+</header>
+<canvas width="900" height="900" role="img" aria-label="金蓝色经纬环交错旋转，在深空中构成一座机械天球。"></canvas>
+<script>
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d');
+const button = document.querySelector('button');
+let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let time = 0;
+let previous = null;
+let request;
+const background = ctx.createRadialGradient(450, 450, 50, 450, 450, 450);
+background.addColorStop(0, '#1c2945');
+background.addColorStop(1, '#080e1c');
+
+function draw() {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 900, 900);
+  ctx.globalCompositeOperation = 'screen';
+  for (let ring = 0; ring < 28; ring++) {
+    const tilt = ring / 28 * Math.PI;
+    ctx.beginPath();
+    for (let j = 0; j <= 240; j++) {
+      const a = j / 240 * Math.PI * 2;
+      const x = 310 * Math.cos(a), y = 310 * Math.sin(a) * Math.cos(tilt);
+      const z = 310 * Math.sin(a) * Math.sin(tilt);
+      const q = time * .25;
+      const xx = x * Math.cos(q) + z * Math.sin(q);
+      const zz = z * Math.cos(q) - x * Math.sin(q);
+      const yy = y * Math.cos(.5) - zz * Math.sin(.5);
+      const depth = y * Math.sin(.5) + zz * Math.cos(.5);
+      const scale = 900 / (1100 - depth);
+      if (!j) ctx.moveTo(450 + xx * scale,450 + yy * scale);
+      else ctx.lineTo(450 + xx * scale,450 + yy * scale);
+    }
+    ctx.strokeStyle = ring % 4 === 0 ? '#ffc978' : 'hsla(195,90%,70%,.42)';
+    ctx.lineWidth = ring % 4 === 0 ? 2 : 1;
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function frame(now) {
+  if (previous !== null) time += Math.min((now - previous) / 1000, .05);
+  previous = now;
+  draw();
+  request = requestAnimationFrame(frame);
+}
+
+function updateButton() {
+  button.textContent = paused ? '继续动画' : '暂停动画';
+}
+
+button.addEventListener('click', () => {
+  paused = !paused;
+  updateButton();
+  if (paused) {
+    cancelAnimationFrame(request);
+  } else {
+    previous = null;
+    request = requestAnimationFrame(frame);
+  }
+});
+updateButton();
+draw();
+if (!paused) request = requestAnimationFrame(frame);
+</script>
+</html>
