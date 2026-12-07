@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "spiral_nebula",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "螺旋星云",
+      "desc": "原创零依赖金蓝粒子旋臂星云，星尘环绕明亮核心流转，支持暂停与减弱动态偏好。",
+      "url": "web/spiral-nebula/index.html",
+      "icon": "🌌"
+    },
+    {
       "id": "gyroscope_sphere",
       "type": "web",
       "tag": "Web Canvas · 原创",

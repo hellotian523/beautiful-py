@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>螺旋星云</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #080e1c; color: #e8f3ff; font: 16px system-ui, sans-serif; }
+  header { padding: 1rem 1.25rem; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  p { margin: .5rem 0; color: #bacbe0; }
+  button { font: inherit; color: inherit; padding: .4rem .85rem; background: #152840; border: 1px solid #82a5ca; border-radius: .4rem; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #ffe0a0; outline-offset: 3px; }
+  canvas { display: block; width: min(100%, 74svh, 850px); height: auto; margin: auto; }
+</style>
+<header>
+  <h1>螺旋星云</h1>
+  <p>金蓝星尘沿四条旋臂缓缓流转，围绕明亮的星云核心。</p>
+  <button type="button">暂停动画</button>
+</header>
+<canvas width="900" height="900" role="img" aria-label="金蓝星尘沿四条旋臂缓缓流转，围绕明亮的星云核心。"></canvas>
+<script>
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d');
+const button = document.querySelector('button');
+let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let time = 0;
+let previous = null;
+let request;
+const background = ctx.createRadialGradient(450, 450, 50, 450, 450, 450);
+background.addColorStop(0, '#1c2945');
+background.addColorStop(1, '#080e1c');
+
+function draw() {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 900, 900);
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 2800; i++) {
+    const r = 350 * Math.sqrt((i + .5) / 2800);
+    const noise = Math.sin(i * 127.1) * Math.cos(i * 73.7);
+    const angle = i % 4 * Math.PI / 2 + r * .016 + time * .12 + noise * .22;
+    const x = r * Math.cos(angle), y = r * Math.sin(angle);
+    const size = .7 + (1 + Math.sin(i * 41.3)) * .65;
+    ctx.fillStyle = i % 5 === 0 ? '#ffcf88' : `hsla(${195 + noise * 25},90%,75%,${.35 + .3 * Math.sin(i + time) ** 2})`;
+    ctx.beginPath();
+    ctx.arc(450 + x, 450 + y * .68, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const glow = ctx.createRadialGradient(450,450,0,450,450,80);
+  glow.addColorStop(0,'#fff4d9');
+  glow.addColorStop(.15,'#ffc978');
+  glow.addColorStop(1,'#ffc97800');
+  ctx.fillStyle = glow;
+  ctx.fillRect(370,370,160,160);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function frame(now) {
+  if (previous !== null) time += Math.min((now - previous) / 1000, .05);
+  previous = now;
+  draw();
+  request = requestAnimationFrame(frame);
+}
+
+function updateButton() {
+  button.textContent = paused ? '继续动画' : '暂停动画';
+}
+
+button.addEventListener('click', () => {
+  paused = !paused;
+  updateButton();
+  if (paused) {
+    cancelAnimationFrame(request);
+  } else {
+    previous = null;
+    request = requestAnimationFrame(frame);
+  }
+});
+updateButton();
+draw();
+if (!paused) request = requestAnimationFrame(frame);
+</script>
+</html>
