@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 55 个精选与原创展示）
+## 📂 作品目录（共 56 个精选与原创展示）
 
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
@@ -26,6 +26,7 @@
 ### 🌐 Web 交互视觉展示（支持 GitHub Pages 在线运行）
 | 作品 | 路径 | 亮点 / 原作者说明 |
 | :--- | :--- | :--- |
+| **流金沙丘** | [`web/gilded-dunes/index.html`](web/gilded-dunes/index.html) | 原创零依赖暮色沙丘，层叠金色脊线与流动光点随风起伏，支持暂停与减弱动态偏好。 |
 | **螺旋星云** | [`web/spiral-nebula/index.html`](web/spiral-nebula/index.html) | 原创零依赖金蓝粒子旋臂星云，星尘环绕明亮核心流转，支持暂停与减弱动态偏好。 |
 | **陀螺天球** | [`web/gyroscope-sphere/index.html`](web/gyroscope-sphere/index.html) | 原创零依赖金蓝经纬线框天球，透视旋转呈现机械陀螺结构，支持暂停与减弱动态偏好。 |
 | **光纤水母** | [`web/fiber-jelly/index.html`](web/fiber-jelly/index.html) | 原创零依赖深海光纤水母，透明伞盖与蓝紫触须随时间舒展，支持暂停。 |

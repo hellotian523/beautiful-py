@@ -1,6 +1,15 @@
 {
   "web": [
     {
+      "id": "gilded_dunes",
+      "type": "web",
+      "tag": "Web Canvas · 原创",
+      "title": "流金沙丘",
+      "desc": "原创零依赖暮色沙丘，层叠金色脊线与流动光点随风起伏，支持暂停与减弱动态偏好。",
+      "url": "web/gilded-dunes/index.html",
+      "icon": "🏜️"
+    },
+    {
       "id": "spiral_nebula",
       "type": "web",
       "tag": "Web Canvas · 原创",
