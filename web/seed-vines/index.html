@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>星种藤蔓花园 · Seed Vines</title>
+<style>
+  :root { --bg:#04121a; --panel:rgba(7,22,26,.84); --line:rgba(140,220,200,.25); --txt:#effaf6; --muted:#93b8ae; --accent:#6fe3b5; --warn:#ffcf70; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; z-index: 3; }
+  .hud h1 { font-size: clamp(17px, 2.5vw, 25px); letter-spacing: .02em; text-shadow: 0 2px 16px rgba(0,0,0,.8); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 3px; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(920px, calc(100vw - 20px)); max-height: min(48dvh, 320px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    backdrop-filter: blur(10px); display: grid; gap: 10px; z-index: 4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 38px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  .seedbox { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .seedbox input { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(4,14,16,.85); color: var(--txt); font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .seedbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(14,44,42,.8); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #04211a; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px); z-index: 9;
+    background: rgba(4,16,16,.92); color: var(--txt); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.clean .hud, body.clean .panel, body.clean .toast { display: none !important; }
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 17px; }
+    .hud p { font-size: 11.5px; }
+    .panel { padding: 10px; gap: 8px; border-radius: 14px; }
+    .ctl { flex-basis: 46%; }
+    button { padding: 5px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="星种藤蔓花园：由种子决定的递归藤蔓从底部生长、分叉、开花，花粉缓缓飘动；拖动画面可施加阵风，点击撒下花粉"></canvas>
+<header class="hud">
+  <h1>星种藤蔓花园</h1>
+  <p>拖动吹起阵风 · 点击/轻触撒花粉 · 空格暂停 · R 重置 · N 换种子 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="seedbox"><span>种子</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="20260707" aria-label="种子编号（1–9 位数字）" /><button type="button" id="seedApply">应用</button></label>
+    <button type="button" id="randomSeed" title="随机生成一个新种子">🎲 随机种子</button>
+    <button type="button" id="copySeed" title="复制带 ?seed= 的链接，别人打开得到同一座花园">🔗 复制种子链接</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>分枝层数</span><input id="depth" type="range" min="3" max="7" step="1" value="5" /><output id="depthOut">5</output></label>
+    <label class="ctl"><span>分叉张角</span><input id="spread" type="range" min="16" max="58" step="1" value="36" /><output id="spreadOut">36°</output></label>
+    <label class="ctl"><span>生长速度</span><input id="growth" type="range" min="20" max="160" step="5" value="70" /><output id="growthOut">0.70</output></label>
+    <label class="ctl"><span>风力</span><input id="wind" type="range" min="0" max="100" step="1" value="35" /><output id="windOut">0.35</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  "use strict";
+  // URL 参数：?seed=123456 固定种子；?shot=1 输出同步静帧（缩略图与复现校验用）
+  const params = new URLSearchParams(location.search);
+  const SHOT = params.get("shot") === "1";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR_CAP = 2;
+  const MAX_PARTICLES = 320;
+  const DEFAULT_SEED = 20260707;
+  const STATIC_T = 14;
+
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel"), seedInput = $("seed"), toggleBtn = $("toggle"), stat = $("stat"), toastEl = $("toast");
+  if (SHOT) document.body.classList.add("clean");
+
+  const PALETTES = [
+    { name: "青岚", bg0: "#03121a", bg1: "#0b2a2b", glow: "rgba(80,220,180,.18)", dust: "#9fe8d0",
+      vine: ["#3ec7a4", "#7ee8bd", "#f0c35e", "#ff9d7a"], leaf: ["#2aa98a", "#63d8ad", "#e4bd58"], flower: ["#ffd166", "#ff9b74", "#fff3c9", "#8cebd6"], pollen: "#ffe9a8" },
+    { name: "樱夜", bg0: "#170818", bg1: "#351226", glow: "rgba(255,120,180,.18)", dust: "#ffd3e6",
+      vine: ["#b974aa", "#ee9dc2", "#ffd2df", "#a283ff"], leaf: ["#9c4f92", "#dd82b2", "#f6c1d6"], flower: ["#ffd1e3", "#ff8fb8", "#fff2f7", "#caa6ff"], pollen: "#ffe1f0" },
+    { name: "极光", bg0: "#050b1c", bg1: "#0d2040", glow: "rgba(90,160,255,.2)", dust: "#b7dcff",
+      vine: ["#3f8cff", "#57e0e8", "#9b8cff", "#e6f6ff"], leaf: ["#2f6fd6", "#4fc9dc", "#8f7df2"], flower: ["#bfe9ff", "#6fe6d8", "#ffffff", "#b5a2ff"], pollen: "#d8f1ff" },
+    { name: "琥珀", bg0: "#1a0d06", bg1: "#3a1d0c", glow: "rgba(255,170,70,.2)", dust: "#ffe0b0",
+      vine: ["#c9752f", "#f0a54a", "#ffd27a", "#ffe9c4"], leaf: ["#a85a24", "#e09a3f", "#f4c56a"], flower: ["#ffcf7a", "#ff8a4c", "#fff1d6", "#f7b267"], pollen: "#ffdf9e" }
+  ];
+
+  const state = {
+    seed: DEFAULT_SEED, pal: 0, time: 0, paused: reduceMotion, dpr: 1, cw: 1, ch: 1, w: 0, h: 0,
+    depth: 5, spread: 36, growth: 70, wind: 35, pointer: { active: false, nx: 0.5, ny: 0.5 }, drawing: false
+  };
+  let world = null, rafId = 0, lastT = 0, toastTimer = 0;
+
+  // ---------- 种子与随机数 ----------
+  function normalizeSeed(raw) {
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "").slice(0, 9);
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function hashSeed(text) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const makeRng = (seed, salt) => mulberry32(hashSeed(salt + ":" + seed));
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  // ---------- 世界构建（全部来自种子） ----------
+  function buildWorld() {
+    const rng = makeRng(state.seed, "vines-geometry");
+    const aspect = state.cw / state.ch;
+    const maxD = Math.max(3, Math.round(state.depth));
+    const segments = [], leaves = [], flowers = [], dust = [];
+    const rootCount = 3 + Math.floor(rng() * 3);
+
+    function grow(x, y, angle, len, d, r) {
+      const bend = (r() - 0.5) * 0.85;
+      const segLen = len * (0.86 + r() * 0.18);
+      const endAngle = angle + bend * 0.55;
+      const ex = x + Math.cos(endAngle) * segLen;
+      const ey = y + Math.sin(endAngle) * segLen;
+      const cx = x + Math.cos(angle + bend * 0.25) * segLen * 0.55;
+      const cy = y + Math.sin(angle + bend * 0.25) * segLen * 0.55;
+      const width = Math.max(1.0, (maxD - d + 1) * 1.1 * (0.7 + len * 4));
+      const color = PALETTES[state.pal].vine[Math.min(3, Math.floor((d / maxD) * 3.4 + r() * 0.9))];
+      segments.push({ x, y, cx, cy, ex, ey, d, width, color, phase: r() * 6.283 });
+
+      const leafN = 1 + (r() < 0.55 ? 1 : 0);
+      for (let i = 0; i < leafN; i++) {
+        const t = 0.4 + r() * 0.55;
+        const mt = 1 - t;
+        leaves.push({
+          x: mt * mt * x + 2 * mt * t * cx + t * t * ex,
+          y: mt * mt * y + 2 * mt * t * cy + t * t * ey,
+          angle: endAngle + (r() < 0.5 ? -1 : 1) * (0.55 + r() * 0.55),
+          size: 0.011 + r() * 0.013,
+          color: PALETTES[state.pal].leaf[Math.floor(r() * 3)],
+          d, phase: r() * 6.283
+        });
+      }
+      if (d >= maxD - 1) {
+        const pal = PALETTES[state.pal];
+        flowers.push({
+          x: ex, y: ey, size: 0.015 + r() * 0.019, petals: 5 + Math.floor(r() * 3),
+          rot: r() * 6.283, d, phase: r() * 6.283,
+          color: pal.flower[Math.floor(r() * 3)], core: pal.flower[3]
+        });
+        return;
+      }
+      const kids = (d < 1 && r() < 0.32) ? 3 : 2;
+      const spread = state.spread * Math.PI / 180 * (0.72 + r() * 0.55);
+      for (let k = 0; k < kids; k++) {
+        const t = kids === 2 ? (k === 0 ? -1 : 1) : (k - 1);
+        const a = endAngle + t * spread * (k === 0 && kids === 3 ? 0.62 : 1) + (r() - 0.5) * 0.24;
+        grow(ex, ey, a, segLen * (0.72 + r() * 0.1), d + 1, r);
+      }
+    }
+
+    for (let i = 0; i < rootCount; i++) {
+      const baseAngle = -Math.PI / 2 + (i - (rootCount - 1) / 2) * (0.42 + rng() * 0.16);
+      grow(aspect / 2 + (rng() - 0.5) * 0.05, 0.965, baseAngle, 0.135 + rng() * 0.05, 0, rng);
+    }
+    for (let i = 0; i < 110; i++) {
+      dust.push({ x: rng() * aspect, y: rng() * 0.95, r: 0.4 + rng() * 1.3, a: 0.1 + rng() * 0.45, phase: rng() * 6.283 });
+    }
+    const prng = makeRng(state.seed, "vines-pollen");
+    const pollenCount = Math.min(MAX_PARTICLES, 120 + Math.floor(state.wind * 1.1));
+    const pollen = [];
+    for (let i = 0; i < pollenCount; i++) {
+      pollen.push({
+        x: prng() * aspect, y: prng() * 1.05, vx: (prng() - 0.5) * 0.02, vy: -(0.012 + prng() * 0.03),
+        r: 0.8 + prng() * 2.0, phase: prng() * 6.283, a: 0.35 + prng() * 0.55, hue: prng()
+      });
+    }
+    world = { aspect, depth: maxD, segments, leaves, flowers, dust, pollen };
+  }
+
+  function rebuildPollenCount() {
+    if (!world) return;
+    const pal = PALETTES[state.pal];
+    const target = Math.min(MAX_PARTICLES, 120 + Math.floor(state.wind * 1.1));
+    if (world.pollen.length > target) world.pollen.length = target;
+    else if (world.pollen.length < target) {
+      const rng = makeRng(state.seed, "vines-pollen-more" + world.pollen.length);
+      while (world.pollen.length < target) {
+        world.pollen.push({ x: rng() * world.aspect, y: rng() * 1.05, vx: (rng() - 0.5) * 0.02, vy: -(0.012 + rng() * 0.03), r: 0.8 + rng() * 2.0, phase: rng() * 6.283, a: 0.35 + rng() * 0.55, hue: rng() });
+      }
+    }
+    void pal;
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w !== state.w || h !== state.h) { state.w = w; state.h = h; canvas.width = w; canvas.height = h; }
+    state.dpr = dpr; state.cw = cw; state.ch = ch;
+  }
+
+  // ---------- 更新 ----------
+  function update(dt) {
+    state.time += dt;
+    const aspect = world.aspect, P = PALETTES[state.pal];
+    const gust = state.pointer.active ? (state.pointer.nx - 0.5) * 0.8 : 0;
+    for (const p of world.pollen) {
+      const sway = Math.sin(state.time * 1.5 + p.phase) * 0.02 + gust * 0.08;
+      p.x += (p.vx * (0.4 + state.wind / 50) + sway) * dt;
+      p.y += p.vy * (0.5 + state.wind / 60) * dt;
+      if (p.y < -0.04) { p.y = 1.04; p.x = ((p.x * 7.13 + p.phase * 1.7) % 1 + 1) % 1 * aspect; }
+      if (p.x < -0.05) p.x = aspect + 0.04;
+      if (p.x > aspect + 0.05) p.x = -0.04;
+    }
+    void P;
+  }
+
+  // ---------- 绘制 ----------
+  function drawPollen(front) {
+    const ch = state.ch, P = PALETTES[state.pal];
+    for (let i = 0; i < world.pollen.length; i++) {
+      const p = world.pollen[i];
+      if ((i % 3 === 0) !== front) continue;
+      const tw = 0.65 + 0.35 * Math.sin(state.time * 2.2 + p.phase);
+      ctx.globalAlpha = p.a * tw;
+      ctx.fillStyle = p.hue < 0.72 ? P.pollen : P.flower[Math.floor(p.hue * 3) % 3];
+      ctx.beginPath();
+      ctx.arc(p.x * ch, p.y * ch, p.r * (0.8 + 0.3 * tw), 0, 6.283);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw() {
+    const { cw, ch, dpr } = state;
+    const P = PALETTES[state.pal];
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const t = state.time;
+    const g = SHOT ? 1 : Math.min(1, t * (state.growth / 100) / (world.depth * 0.85 + 1.1));
+    const gust = state.pointer.active ? (state.pointer.nx - 0.5) * 1.8 : 0;
+
+    // 背景
+    const bg = ctx.createLinearGradient(0, 0, 0, ch);
+    bg.addColorStop(0, P.bg0); bg.addColorStop(0.62, P.bg1); bg.addColorStop(1, "#02090b");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+    const glow = ctx.createRadialGradient(cw * 0.5, ch * 0.86, 0, cw * 0.5, ch * 0.86, ch * 0.62);
+    glow.addColorStop(0, P.glow); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // 背景尘光
+    for (const d of world.dust) {
+      ctx.globalAlpha = d.a * (0.6 + 0.4 * Math.sin(t * 0.9 + d.phase));
+      ctx.fillStyle = P.dust;
+      ctx.beginPath(); ctx.arc(d.x * ch, d.y * ch, d.r, 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    drawPollen(false);
+
+    // 藤蔓
+    ctx.lineCap = "round";
+    const reach = g * (world.depth + 1.2);
+    for (const seg of world.segments) {
+      const need = seg.d + 0.2;
+      if (reach <= need) continue;
+      const frac = Math.min(1, (reach - need) / 0.9);
+      const swing = Math.sin(t * 1.15 + seg.phase + seg.d * 0.7) * (state.wind / 100) * 0.012 * (seg.d + 1) + gust * 0.03 * (seg.d + 1);
+      const sway = swing * (0.3 + 0.7 * seg.d / world.depth);
+      const x0 = seg.x * ch, y0 = seg.y * ch;
+      const ex = (seg.ex + sway) * ch, ey = seg.ey * ch;
+      const cx = (seg.cx + sway * 0.45) * ch, cy = seg.cy * ch;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      const n = 9;
+      for (let i = 1; i <= n * frac; i++) {
+        const s = (i / n);
+        const mt = 1 - s;
+        ctx.lineTo(mt * mt * x0 + 2 * mt * s * cx + s * s * ex, mt * mt * y0 + 2 * mt * s * cy + s * s * ey);
+      }
+      ctx.strokeStyle = seg.color;
+      ctx.globalAlpha = 0.55 + 0.4 * (1 - seg.d / (world.depth + 1));
+      ctx.lineWidth = Math.max(1, seg.width * (0.7 + ch / 1400));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // 叶片
+    for (const lf of world.leaves) {
+      const need = lf.d + 0.6;
+      if (reach <= need) continue;
+      const growK = Math.min(1, (reach - need) / 0.9);
+      const sway = (Math.sin(t * 1.4 + lf.phase) * 0.12 * (0.4 + state.wind / 60) + gust * 0.28);
+      const ang = lf.angle + sway;
+      const size = lf.size * growK * ch;
+      ctx.save();
+      ctx.translate(lf.x * ch, lf.y * ch);
+      ctx.rotate(ang);
+      ctx.fillStyle = lf.color;
+      ctx.globalAlpha = 0.82;
+      ctx.beginPath();
+      ctx.ellipse(size * 0.9, 0, size, size * 0.42, 0, 0, 6.283);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+
+    // 花朵
+    for (const fl of world.flowers) {
+      const need = fl.d + 0.55;
+      if (reach <= need) continue;
+      const k = Math.min(1, (reach - need) / 0.85);
+      const pulse = 1 + 0.09 * Math.sin(t * 1.8 + fl.phase);
+      const size = fl.size * k * pulse * ch;
+      const sway = Math.sin(t * 1.25 + fl.phase) * 0.08 * (0.5 + state.wind / 50) + gust * 0.22;
+      ctx.save();
+      ctx.translate(fl.x * ch + sway * ch * 0.06, fl.y * ch);
+      ctx.rotate(fl.rot + Math.sin(t * 0.5 + fl.phase) * 0.12 + sway * 0.4);
+      ctx.fillStyle = fl.color;
+      ctx.globalAlpha = 0.92;
+      for (let i = 0; i < fl.petals; i++) {
+        const a = (i / fl.petals) * 6.283;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * size * 0.55, Math.sin(a) * size * 0.55, size * 0.62, size * 0.3, a, 0, 6.283);
+        ctx.fill();
+      }
+      ctx.fillStyle = fl.core;
+      ctx.beginPath(); ctx.arc(0, 0, size * 0.34, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+
+    // 种子荚（生长起点）
+    const podY = 0.965 * ch;
+    const seedPulse = 0.75 + 0.25 * Math.sin(t * 2.4);
+    const sg = ctx.createRadialGradient(cw * 0.5, podY, 0, cw * 0.5, podY, 46);
+    sg.addColorStop(0, P.pollen); sg.addColorStop(0.35, "rgba(255,220,140,.35)"); sg.addColorStop(1, "rgba(255,220,140,0)");
+    ctx.globalAlpha = seedPulse;
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(cw * 0.5, podY, 46, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = P.pollen;
+    ctx.beginPath(); ctx.ellipse(cw * 0.5, podY, 7, 10, 0, 0, 6.283); ctx.fill();
+
+    drawPollen(true);
+    if (g < 1) {
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = P.dust;
+      ctx.font = "12px ui-monospace, monospace";
+      ctx.fillText("生长 " + Math.round(g * 100) + "%", 18, ch - 18);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // ---------- 动画循环 ----------
+  function animating() { return !state.paused && !reduceMotion && !SHOT && !document.hidden; }
+  function schedule() {
+    if (rafId || !animating()) return;
+    lastT = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    rafId = 0;
+    if (!animating()) return;
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    update(dt);
+    draw();
+    rafId = requestAnimationFrame(frame);
+  }
+  function cancelLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+
+  // ---------- 控件 ----------
+  function syncOutputs() {
+    $("depthOut").textContent = String(state.depth);
+    $("spreadOut").textContent = state.spread + "°";
+    $("growthOut").textContent = (state.growth / 100).toFixed(2);
+    $("windOut").textContent = (state.wind / 100).toFixed(2);
+    stat.textContent = "种子 " + state.seed + " · " + PALETTES[state.pal].name + (reduceMotion && !SHOT ? " · 静帧" : "");
+  }
+  function syncPauseUi() {
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+  }
+  function syncUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      history.replaceState(null, "", u.toString());
+    } catch (e) { /* 个别 file:// 环境不允许改地址，忽略即可 */ }
+  }
+  function startClock() {
+    state.time = (SHOT || reduceMotion) ? STATIC_T : 0;
+  }
+  function applySeed(raw, announce) {
+    const seed = normalizeSeed(raw);
+    state.seed = seed || DEFAULT_SEED;
+    state.pal = state.seed % PALETTES.length;
+    seedInput.value = String(state.seed);
+    startClock();
+    buildWorld();
+    syncOutputs();
+    if (!SHOT) syncUrl();
+    draw();
+    if (animating()) schedule(); else cancelLoop();
+    if (announce) toast("已应用种子 " + state.seed + "，画面已按新种子重新生长");
+  }
+  function randomSeed() {
+    const n = 100000 + Math.floor(Math.random() * 899999999);
+    applySeed(n, true);
+  }
+  async function copySeedLink() {
+    let link = "";
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      link = u.toString();
+    } catch (e) { link = location.href.split("?")[0].split("#")[0] + "?seed=" + state.seed; }
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(link); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch (e) { ok = false; }
+    }
+    toast(ok ? "种子链接已复制：打开就是同一座花园" : "复制失败，请手动复制地址栏里的 ?seed=" + state.seed);
+  }
+  function resetAll() {
+    startClock();
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    buildWorld();
+    syncOutputs();
+    draw();
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function togglePause() {
+    if (SHOT) return;
+    state.paused = !state.paused;
+    syncPauseUi();
+    if (animating()) schedule(); else cancelLoop();
+    draw();
+  }
+
+  $("seedApply").addEventListener("click", () => applySeed(seedInput.value, true));
+  seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applySeed(seedInput.value, true); } });
+  $("randomSeed").addEventListener("click", randomSeed);
+  $("copySeed").addEventListener("click", copySeedLink);
+  $("depth").addEventListener("input", (e) => { state.depth = +e.target.value; syncOutputs(); buildWorld(); draw(); if (animating()) schedule(); });
+  $("spread").addEventListener("input", (e) => { state.spread = +e.target.value; syncOutputs(); buildWorld(); draw(); if (animating()) schedule(); });
+  $("growth").addEventListener("input", (e) => { state.growth = +e.target.value; syncOutputs(); });
+  $("wind").addEventListener("input", (e) => { state.wind = +e.target.value; syncOutputs(); rebuildPollenCount(); });
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => { state.pal = (state.pal + 1) % PALETTES.length; buildWorld(); syncOutputs(); draw(); });
+
+  // ---------- 指针交互（鼠标 / 触摸 / 笔统一走 Pointer Events） ----------
+  function pointerPos(e) { return { nx: e.clientX / state.cw, ny: e.clientY / state.ch }; }
+  canvas.addEventListener("pointerdown", (e) => {
+    const p = pointerPos(e);
+    state.pointer.active = true; state.pointer.nx = p.nx; state.pointer.ny = p.ny;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    // 在指针处撒一小把花粉，受 MAX_PARTICLES 上限约束
+    const rng = makeRng(state.seed + Math.floor(p.nx * 1e5), "vines-burst" + Math.round(state.time * 10));
+    for (let i = 0; i < 14 && world.pollen.length < MAX_PARTICLES; i++) {
+      world.pollen.push({ x: p.nx * world.aspect, y: p.ny, vx: (rng() - 0.5) * 0.08, vy: -(0.01 + rng() * 0.07), r: 1 + rng() * 1.8, phase: rng() * 6.283, a: 0.55 + rng() * 0.4, hue: rng() });
+    }
+    if (!animating()) draw();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!state.pointer.active) return;
+    const p = pointerPos(e);
+    state.pointer.nx = p.nx; state.pointer.ny = p.ny;
+    if (!animating()) draw();
+  });
+  function endPointer(e) {
+    state.pointer.active = false;
+    try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (!animating()) draw();
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "n" || e.key === "N") randomSeed();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  // ---------- 尺寸变化 / 页面隐藏时暂停 ----------
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resize();
+      const keep = state.time;
+      buildWorld();
+      state.time = keep;
+      draw();
+      if (animating()) schedule();
+    }, 80);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelLoop();
+    else { if (animating()) schedule(); else draw(); }
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  const urlSeed = normalizeSeed(params.get("seed"));
+  state.seed = urlSeed || DEFAULT_SEED;
+  state.pal = state.seed % PALETTES.length;
+  seedInput.value = String(state.seed);
+  startClock();
+  buildWorld();
+  syncOutputs();
+  syncPauseUi();
+  if (reduceMotion && !SHOT) { stat.textContent = "种子 " + state.seed + " · 已按「减少动态效果」显示静帧"; toggleBtn.title = "系统开启了减少动态效果，已显示静帧；仍可手动继续或拖动画面"; }
+  draw();
+  if (!SHOT) syncUrl();
+  if (animating()) schedule();
+})();
+</script>
+</body>
+</html>

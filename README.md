@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 81 个精选与原创展示）
+## 📂 作品目录（共 89 个精选与原创展示）
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
 
@@ -23,7 +23,7 @@
 | **The Spirit — 3D 旋度噪声灵体** | [`web/the-spirit/index.html`](web/the-spirit/index.html) | [edankwan/The-Spirit](https://github.com/edankwan/The-Spirit) (★1.3k, MIT)。GPGPU FBO + 3D Curl-Noise + 空间实时体积阴影，几十万发光粒子在三维空间翻涌成烟雾灵体。 |
 | **Volumetric Flow — 三维体积粒子流** | [`web/volumetric-flow/index.html`](web/volumetric-flow/index.html) | [dli/flow](https://github.com/dli/flow) (★934, MIT)。GPU 实时解算矢量场流体碰撞与光晕散射，鼠标拖拽拉出如烟似绸的发光立体丝带。 |
 
-### 🌐 Web 交互视觉展示（59 个，支持 GitHub Pages 在线运行）
+### 🌐 Web 交互视觉展示（63 个，支持 GitHub Pages 在线运行）
 
 | 作品 | 路径 | 亮点说明 |
 | :--- | :--- | :--- |
@@ -86,8 +86,12 @@
 | **噪声等高线地形** | [`web/terrain-contours/index.html`](web/terrain-contours/index.html) | 由分形值噪声堆出的三维山地，一层层等宽等高线顺坡铺开，水面涨落时岸线漾出细白浪花；拖动旋转、滚轮或双指缩放、双击复位，可调起伏高度、等高线密度、细节层数与旋转速度，还能一键生成新地形并切换三套配色。 |
 | **等离子熔岩灯** | [`web/plasma-lamp/index.html`](web/plasma-lamp/index.html) | 几团发光的熔融等离子在深色玻璃罐里上浮、融合又分开，内部有丝缕状电场纹路流动；移动或拖动指针牵引其中一团熔球，按住不放加热变亮，可调流动速度、熔球大小与色相偏移，并切换三套配色。 |
 | **极坐标万花筒 · 镜像晶格** | [`web/polar-kaleidoscope/index.html`](web/polar-kaleidoscope/index.html) | 画面按极坐标折叠成多重镜像对称的花窗晶格，同心环带、花瓣与蕾丝纹路缓缓流动；移动指针挪动花心、按住收紧扭转，滑杆调对称瓣数（2–18）、扭转、缩放与流动速度，四套配色随时切换。 |
+| **星种藤蔓花园 · 种子递归生长** | [`web/seed-vines/index.html`](web/seed-vines/index.html) | 一个种子编号决定整座花园：递归藤蔓从底部种荚破土、分叉、抽叶并开花，花粉随风与指针飘散；改种子即换一座花园，滑杆调分枝层数、分叉张角、生长速度与风力，还能复制 ?seed= 链接分享同一座花园。 |
+| **种子流场织带 · 种子积分流场** | [`web/seed-flowfield/index.html`](web/seed-flowfield/index.html) | 由种子决定的多频流场牵引上千条彩色丝线，沿场积分出绸缎般的拖尾；移动或按住指针会在附近卷出漩涡，滑杆调丝线数量、流场尺度、拖尾长度与流速，?seed= 链接可复现同一幅织带。 |
+| **种子星图引力 · 种子星座与引力透镜** | [`web/seed-constellation/index.html`](web/seed-constellation/index.html) | 种子在夜空中撒下 60–160 颗恒星，近邻自动连线成星座，星尘绕着各自的恒星旋转；移动或按住指针就像一枚引力透镜，把星与星尘牵向自己，滑杆调恒星数量、连线距离、指针引力与星速。 |
+| **种子谐摆沙画 · 阻尼摆李萨如曲线** | [`web/seed-harmonograph/index.html`](web/seed-harmonograph/index.html) | 几只由种子调校的阻尼摆合成横纵坐标，牵引发光画笔在深色纸面上从外圈缓缓绕向中心，划出越收越紧的谐摆曲线；按住拖动可拨动摆的相位重绘曲线，失谐、阻尼、速度与线宽皆可调。 |
 
-### 🐍 Python 桌面动画展示（19 个，标准库 `turtle` & `tkinter`，零安装）
+### 🐍 Python 桌面动画展示（23 个，标准库 `turtle` & `tkinter`，零安装）
 
 | 作品 | 路径 | 亮点说明 |
 | :--- | :--- | :--- |
@@ -110,6 +114,10 @@
 | **贝塞尔曲线构造（de Casteljau）** | [`python/generative/bezier_curve_tk.py`](python/generative/bezier_curve_tk.py) | 拖动 3–8 个控制点，实时观看 de Casteljau 逐层线性插值的构造过程与整条贝塞尔曲线；控制点数、速度与参数 t 可调，空格暂停、R 重置。 |
 | **开普勒行星轨道与等面积定律** | [`python/generative/kepler_orbit_tk.py`](python/generative/kepler_orbit_tk.py) | 牛顿迭代求解开普勒方程驱动行星沿椭圆轨道运动，把一圈按时间等分成扇形直观展示等面积定律；离心率与速度可调，近日点飞快、远日点变慢一目了然。 |
 | **弹簧质点波动机** | [`python/generative/spring_wave_tk.py`](python/generative/spring_wave_tk.py) | 一串由弹簧相连的质点，用离散波动方程实时演化：脉冲、双脉冲对撞、驻波或点击画布拨弦，行波在固定端反弹；张力、阻尼与质点数可调，并实时显示动能与势能。 |
+| **磁摆混沌盆地** | [`python/generative/magnetic_pendulum_tk.py`](python/generative/magnetic_pendulum_tk.py) | 三块磁铁上方的阻尼摆被甩出后，用 RK4 积分并留下彩色轨迹；轨迹颜色就是它最终停靠的那块磁铁，几十条轨迹把磁铁之间分形的“势力范围”画出来。点击画布任意处撒下一批新摆，磁力强度、阻尼、每批数量与速度都可调。 |
+| **热传导成像板** | [`python/generative/heat_field_tk.py`](python/generative/heat_field_tk.py) | 一块 192×108 的虚拟金属板按二维热方程逐格扩散，热源与冷源被上色成热成像：热核是橙红亮白，冷核是青蓝。左键拖动加热、右键制冷，扩散速度、散热、热源强度与半径可调，三套热成像配色随时切换。 |
+| **逻辑斯蒂分岔图** | [`python/generative/logistic_bifurcation_tk.py`](python/generative/logistic_bifurcation_tk.py) | x→r·x·(1−x) 这条最简单的种群公式，随繁殖率 r 变大会经历不动点、2/4/8 倍周期直到混沌。程序逐列扫描 r 并把预热后的轨道采样点堆成密度图，左键点击可放大到 (r, x) 的任意局部，采样数、预热、速度与亮度可调。 |
+| **牛顿分形** | [`python/generative/newton_fractal_tk.py`](python/generative/newton_fractal_tk.py) | 用牛顿迭代法解 zⁿ−1=0，复平面上每个点按它收敛到的根着色：n 片“吸引盆”的边界缠成自相似的花边。画面按像素块渐进显影，左键点击放大、右键缩小，迭代上限、根次数、色相与渲染速度可调。 |
 
 > 🧭 不知道从哪件看起？打开 [`learn.html`](learn.html) 查看 **9 条主题学习路径**：每条路线按由浅入深排好作品顺序，并给出一句话导读。
 
@@ -193,7 +201,7 @@ python run.py --build && python run.py --check         # 同步首页与 README 
 
 - **导出当前画面 PNG**：打开任意作品详情，点「⬇ 导出 PNG」。Web 作品先点「▶ 在线运行」，等画面出现在弹窗后再导出，会直接把当前 canvas 帧保存为 `<作品id>.png`；若作品尚未运行、没有 canvas、画布受跨域保护，或 WebGL 画面还没就绪，会给出对应提示（可点「↗ 全屏打开」后用系统截图）。Python 作品没有实时画布，会把代表预览图转成 PNG 下载。
 - **分享链接带作品参数**：打开任意作品时，地址栏会变成 `?work=<作品id>#<作品id>`（例如 `index.html?work=aurora_cosmos#aurora_cosmos`）；点「复制分享链接」复制完整 URL，发给别人打开即可直接定位并弹出该作品。旧的 `index.html#<作品id>` 哈希链接以及 `learn.html` 的跳转继续兼容；关闭详情后地址栏会自动清掉 `work` 参数与哈希。
-- **每日一作与随机一作**：首页顶部「每日一作」卡片按本地日期（`YYYY-MM-DD`）确定性挑选一件作品，同一天刷新或重开都不变，过了零点自动换新；「🎲 随机一作」按钮每次从全部 81 件作品里随机打开一件详情。
+- **每日一作与随机一作**：首页顶部「每日一作」卡片按本地日期（`YYYY-MM-DD`）确定性挑选一件作品，同一天刷新或重开都不变，过了零点自动换新；「🎲 随机一作」按钮每次从全部 89 件作品里随机打开一件详情。
 
 ---
 

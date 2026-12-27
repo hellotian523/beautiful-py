@@ -383,9 +383,9 @@ class IndexFeaturesTest(unittest.TestCase):
         data = json.loads((ROOT / "gallery.json").read_text(encoding="utf-8"))
         expected = [w["id"] for w in data["web"]] + [p["id"] for p in data["python"]]
         self.assertEqual([it["id"] for it in self.items], expected)
-        self.assertEqual(len(self.items), 81)
-        self.assertEqual(sum(1 for it in self.items if it["type"] == "web"), 62)
-        self.assertEqual(sum(1 for it in self.items if it["type"] == "python"), 19)
+        self.assertEqual(len(self.items), 89)
+        self.assertEqual(sum(1 for it in self.items if it["type"] == "web"), 66)
+        self.assertEqual(sum(1 for it in self.items if it["type"] == "python"), 23)
 
     def test_every_embedded_item_carries_valid_tags(self):
         for it in self.items:
@@ -524,7 +524,7 @@ class NewWorksTest(unittest.TestCase):
         for i, (path, *_rest) in NEW_WORKS.items():
             self.assertIn(f'"{path}"', index)
             self.assertIn(f"`{path}`", readme)
-        self.assertIn("（共 81 个", readme)
+        self.assertIn("（共 89 个", readme)
 
     def test_readme_is_in_sync_with_gallery(self):
         from scripts.build_catalog import load_gallery, render_readme
@@ -543,7 +543,7 @@ CONTENT_FIELDS = ("intro", "principle", "howto", "learn")
 
 
 class ContentAndLearnTest(unittest.TestCase):
-    """第 5–6 轮：81 条原创内容字段、弹窗展示、9 条学习路径与 learn.html。"""
+    """第 5–8 轮：89 条原创内容字段、弹窗展示、9 条学习路径与 learn.html。"""
 
     @classmethod
     def setUpClass(cls):
@@ -556,10 +556,10 @@ class ContentAndLearnTest(unittest.TestCase):
 
     # ---------- (a) 内容字段 ----------
     def test_catalog_size_unchanged(self):
-        self.assertEqual(len(self.data["web"]), 62)
-        self.assertEqual(len(self.data["python"]), 19)
-        self.assertEqual(len(self.items), 81)
-        self.assertEqual(len(self.by_id), 81)
+        self.assertEqual(len(self.data["web"]), 66)
+        self.assertEqual(len(self.data["python"]), 23)
+        self.assertEqual(len(self.items), 89)
+        self.assertEqual(len(self.by_id), 89)
 
     def test_every_work_has_four_content_fields(self):
         for it in self.items:
@@ -618,7 +618,7 @@ class ContentAndLearnTest(unittest.TestCase):
         self.assertEqual(len(paths), 9)
         steps = [s for p in paths for s in p["steps"]]
         ids = [s["id"] for s in steps]
-        self.assertEqual(len(ids), 81)
+        self.assertEqual(len(ids), 89)
         self.assertEqual(len(ids), len(set(ids)), "有作品被重复收录")
         self.assertCountEqual(ids, list(self.by_id))
         for p in paths:
@@ -639,7 +639,7 @@ class ContentAndLearnTest(unittest.TestCase):
 
     def test_learn_html_links_every_work_and_each_path(self):
         linked = re.findall(r'href="index\.html#([^"]+)"', self.learn)
-        self.assertEqual(len(linked), 81)
+        self.assertEqual(len(linked), 89)
         self.assertCountEqual(linked, list(self.by_id))
         for p in self.data["paths"]:
             self.assertIn(f'id="path-{p["id"]}"', self.learn)
@@ -717,8 +717,8 @@ class Round6ShaderWorksTest(unittest.TestCase):
             cls.html[iid] = page.read_text(encoding="utf-8") if page.is_file() else ""
 
     def test_four_new_works_registered_once(self):
-        self.assertEqual(len(self.data["web"]), 62)
-        self.assertEqual(len(self.data["python"]), 19)
+        self.assertEqual(len(self.data["web"]), 66)
+        self.assertEqual(len(self.data["python"]), 23)
         for iid, (path, _dir, _needles) in ROUND6_WORKS.items():
             self.assertIn(iid, self.web, f"gallery.json 缺少 {iid}")
             item = self.web[iid]
@@ -785,7 +785,7 @@ class Round6ShaderWorksTest(unittest.TestCase):
         paths = self.data["paths"]
         self.assertEqual(len(paths), 9)
         steps = [s for p in paths for s in p["steps"]]
-        self.assertEqual(len(steps), 81)
+        self.assertEqual(len(steps), 89)
         for iid in ROUND6_WORKS:
             hits = [(p["id"], s) for p in paths for s in p["steps"] if s["id"] == iid]
             self.assertEqual(len(hits), 1, f"{iid} 在学习路径中应恰好出现一次")
@@ -794,14 +794,14 @@ class Round6ShaderWorksTest(unittest.TestCase):
             self.assertIn(self.web[iid]["url"], self.learn, f"learn.html 缺少 {iid} 的直接打开链接")
 
     def test_learn_html_counts_updated(self):
-        self.assertNotIn("77 件", self.learn, "learn.html 静态文案仍写着 77 件")
-        self.assertIn("81 件", self.learn)
-        self.assertIn("81 件作品", self.learn)
+        self.assertNotIn("81 件", self.learn, "learn.html 静态文案仍写着 81 件")
+        self.assertIn("89 件", self.learn)
+        self.assertIn("89 件作品", self.learn)
 
     def test_index_embedded_includes_new_works(self):
         embedded = json.loads(re.search(r"const ITEMS = (\[.*?\n\]);", self.index, re.S).group(1))
         by_id = {it["id"]: it for it in embedded}
-        self.assertEqual(len(embedded), 81)
+        self.assertEqual(len(embedded), 89)
         for iid in ROUND6_WORKS:
             self.assertIn(iid, by_id)
             self.assertEqual(by_id[iid]["intro"], self.web[iid]["intro"])
@@ -887,6 +887,272 @@ class GalleryCoreShareDailyTest(unittest.TestCase):
         for needle in ('id="modalExport"', "exportCurrentPng", "itemIdFromLocation(location.hash, location.search)",
                        'id="daily"', 'id="randomBtn"', 'id="dailyOpen"', "C.dailyItem(ITEMS", "C.randomItem(ITEMS"):
             self.assertIn(needle, INDEX_HTML.read_text(encoding="utf-8"), f"index.html 缺少 {needle}")
+
+
+# 第 7 轮新增的 4 件原创「种子复现」Canvas 2D 作品
+ROUND7_WORKS = {
+    "seed_vines": ("web/seed-vines/index.html", "seed-vines", 20260707, "fractals"),
+    "seed_flowfield": ("web/seed-flowfield/index.html", "seed-flowfield", 20260708, "canvas-basics"),
+    "seed_constellation": ("web/seed-constellation/index.html", "seed-constellation", 20260709, "physics-chaos"),
+    "seed_harmonograph": ("web/seed-harmonograph/index.html", "seed-harmonograph", 20260710, "geometry-symmetry"),
+}
+
+
+class Round7SeedWorksTest(unittest.TestCase):
+    """第 7 轮：4 件种子复现作品（种子控件、复现链接、交互、缩略图、内容字段、路径与目录同步）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads((ROOT / "gallery.json").read_text(encoding="utf-8"))
+        cls.web = {w["id"]: w for w in cls.data["web"]}
+        cls.by_id = {it["id"]: it for it in cls.data["web"] + cls.data["python"]}
+        cls.index = INDEX_HTML.read_text(encoding="utf-8")
+        cls.learn = (ROOT / "learn.html").read_text(encoding="utf-8")
+        cls.html = {}
+        for iid, (path, _dir, _seed, _path_id) in ROUND7_WORKS.items():
+            page = ROOT / path
+            cls.html[iid] = page.read_text(encoding="utf-8") if page.is_file() else ""
+
+    def test_four_new_works_registered_once(self):
+        self.assertEqual(len(self.data["web"]), 66)
+        self.assertEqual(len(self.data["python"]), 23)
+        ids = [w["id"] for w in self.data["web"]]
+        self.assertEqual(len(ids), len(set(ids)), "web 作品 id 出现重复")
+        for iid, (path, _dir, _seed, _path_id) in ROUND7_WORKS.items():
+            self.assertIn(iid, self.web, f"gallery.json 缺少 {iid}")
+            item = self.web[iid]
+            self.assertEqual(item["url"], path)
+            self.assertEqual(item["type"], "web")
+            self.assertIn("原创", item["tag"])
+            self.assertTrue((ROOT / path).is_file(), f"页面不存在: {path}")
+            self.assertTrue(item.get("desc", "").strip(), iid)
+            self.assertGreaterEqual(len(item.get("tags", [])), 2, iid)
+
+    def test_new_works_have_real_jpeg_thumbnails(self):
+        for iid in ROUND7_WORKS:
+            item = self.web[iid]
+            self.assertEqual(item.get("img"), f"assets/previews/{iid}.jpg")
+            blob = (ROOT / item["img"]).read_bytes()
+            self.assertEqual(blob[:3], b"\xff\xd8\xff", f"{iid} 不是 JPEG")
+            self.assertTrue(blob.rstrip().endswith(b"\xff\xd9"), f"{iid} JPEG 未正常结束")
+            self.assertGreater(len(blob), 12_000, f"{iid} 缩略图过小，疑似空白")
+
+    def test_pages_have_seed_work_infrastructure(self):
+        common = (
+            'name="viewport"', 'lang="zh-CN"', "<title>", "shot=1", "shot\"",
+            "prefers-reduced-motion", "visibilitychange", "document.hidden",
+            "devicePixelRatio", "DPR_CAP", "MAX_PARTICLES", "touch-action: none",
+            "pointerdown", "pointermove", "pointerup", "pointercancel",
+            'type="range"', 'id="toggle"', 'id="reset"', 'id="palette"', "aria-pressed",
+            "requestAnimationFrame", "cancelAnimationFrame", "body.classList.add(\"clean\")",
+            "URLSearchParams", "history.replaceState", "navigator.clipboard",
+            "normalizeSeed", "hashSeed", "mulberry32", "makeRng", "?seed=",
+            'id="seed"', 'id="seedApply"', 'id="randomSeed"', 'id="copySeed"',
+            "@media (max-width: 640px)",
+        )
+        for iid, (_path, _dir, seed, _path_id) in ROUND7_WORKS.items():
+            html = self.html[iid]
+            self.assertGreater(len(html), 8000, iid)
+            for needle in common:
+                self.assertIn(needle, html, f"{iid} 缺少 {needle}")
+            self.assertIn(f'value="{seed}"', html, f"{iid} 默认种子应为 {seed}")
+            self.assertIsNone(re.search(r"<script[^>]+\bsrc\s*=", html), f"{iid} 不应引入外部脚本")
+            self.assertIsNone(re.search(r"<link[^>]+\bhref\s*=", html), f"{iid} 不应引入外部样式")
+            for m in re.finditer(r"""(?:src|href)\s*=\s*["']([^"']+)["']""", html):
+                ref = m.group(1)
+                self.assertFalse(re.match(r"(?i)https?://|//", ref), f"{iid} 引用了外部资源 {ref}")
+            self.assertIsNone(re.search(r"https?://|//cdn|//unpkg", html), f"{iid} 残留外链")
+            self.assertIsNone(re.search(r"TODO|FIXME|lorem ipsum|占位|placeholder", html, re.I), f"{iid} 残留占位")
+
+    def test_pages_controls_have_unique_ids(self):
+        for iid in ROUND7_WORKS:
+            ids = re.findall(r'\bid="([^"]+)"', self.html[iid])
+            self.assertEqual(len(ids), len(set(ids)), f"{iid} 存在重复 id")
+            self.assertGreaterEqual(self.html[iid].count('type="range"'), 4, f"{iid} 滑杆少于 4 个")
+
+    def test_new_works_have_content_fields(self):
+        for iid in ROUND7_WORKS:
+            item = self.web[iid]
+            for key, minimum in (("intro", 50), ("principle", 80), ("howto", 30)):
+                value = item.get(key, "")
+                self.assertIsInstance(value, str, f"{iid}.{key}")
+                self.assertEqual(value, value.strip(), f"{iid}.{key}")
+                self.assertGreaterEqual(len(value), minimum, f"{iid}.{key} 过短")
+                self.assertRegex(value, r"[\u4e00-\u9fff]", f"{iid}.{key} 应为中文")
+            learn = item.get("learn")
+            self.assertIsInstance(learn, list, iid)
+            self.assertTrue(2 <= len(learn) <= 5, iid)
+            for point in learn:
+                self.assertGreaterEqual(len(point), 6, f"{iid}.learn: {point}")
+
+    def test_new_works_in_learning_paths_once(self):
+        paths = self.data["paths"]
+        self.assertEqual(len(paths), 9)
+        steps = [s for p in paths for s in p["steps"]]
+        self.assertEqual(len(steps), 89)
+        self.assertEqual(len({s["id"] for s in steps}), 89, "有作品被重复收录或遗漏")
+        for iid, (_path, _dir, _seed, path_id) in ROUND7_WORKS.items():
+            hits = [(p["id"], s) for p in paths for s in p["steps"] if s["id"] == iid]
+            self.assertEqual(len(hits), 1, f"{iid} 在学习路径中应恰好出现一次")
+            self.assertEqual(hits[0][0], path_id, f"{iid} 应落在 {path_id} 路径")
+            self.assertGreaterEqual(len(hits[0][1]["why"].strip()), 8, iid)
+            self.assertIn(f'href="index.html#{iid}"', self.learn, f"learn.html 缺少 {iid} 的详情链接")
+            self.assertIn(self.web[iid]["url"], self.learn, f"learn.html 缺少 {iid} 的直接打开链接")
+
+    def test_learn_html_counts_updated(self):
+        self.assertNotIn("81 件", self.learn, "learn.html 静态文案仍写着 81 件")
+        self.assertIn("89 件", self.learn)
+        self.assertIn("89 件作品", self.learn)
+        self.assertIn('data-steps="89"', self.learn)
+
+    def test_index_embedded_includes_new_works(self):
+        embedded = json.loads(re.search(r"const ITEMS = (\[.*?\n\]);", self.index, re.S).group(1))
+        by_id = {it["id"]: it for it in embedded}
+        self.assertEqual(len(embedded), 89)
+        for iid in ROUND7_WORKS:
+            self.assertIn(iid, by_id)
+            self.assertEqual(by_id[iid]["intro"], self.web[iid]["intro"])
+            self.assertEqual(by_id[iid]["img"], f"assets/previews/{iid}.jpg")
+            self.assertEqual(by_id[iid]["url"], self.web[iid]["url"])
+        self.assertIn("全部作品 (89)", self.index)
+        self.assertIn("从全部 89 件作品里随机挑一件打开", self.index)
+
+
+# 第 8 轮新增的 4 件原创 Python 桌面动画（Tkinter 单文件零依赖）
+ROUND8_WORKS = {
+    "magnetic_pendulum": ("python/generative/magnetic_pendulum_tk.py", "physics-chaos", "MAX_PENDULUMS", "🧲"),
+    "heat_field": ("python/generative/heat_field_tk.py", "physics-chaos", "MAX_CELLS", "🌡️"),
+    "logistic_bifurcation": ("python/generative/logistic_bifurcation_tk.py", "fractals", "MAX_POINTS", "📈"),
+    "newton_fractal": ("python/generative/newton_fractal_tk.py", "fractals", "MAX_PIXELS", "❄️"),
+}
+
+
+class Round8PythonWorksTest(unittest.TestCase):
+    """第 8 轮：4 件 Python 桌面动画（注册、文件、Tkinter 约定、上限与快捷键、缩略图、内容字段、路径与目录同步）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads((ROOT / "gallery.json").read_text(encoding="utf-8"))
+        cls.python = {p["id"]: p for p in cls.data["python"]}
+        cls.by_id = {it["id"]: it for it in cls.data["web"] + cls.data["python"]}
+        cls.index = INDEX_HTML.read_text(encoding="utf-8")
+        cls.learn = (ROOT / "learn.html").read_text(encoding="utf-8")
+        cls.src = {}
+        for iid, (path, _path_id, _cap, _icon) in ROUND8_WORKS.items():
+            page = ROOT / path
+            cls.src[iid] = page.read_text(encoding="utf-8") if page.is_file() else ""
+
+    def test_four_new_works_registered_once(self):
+        self.assertEqual(len(self.data["web"]), 66)
+        self.assertEqual(len(self.data["python"]), 23)
+        ids = [p["id"] for p in self.data["python"]]
+        all_ids = [it["id"] for it in self.data["web"] + self.data["python"]]
+        self.assertEqual(len(all_ids), len(set(all_ids)), "作品 id 出现重复")
+        for iid, (path, _path_id, _cap, icon) in ROUND8_WORKS.items():
+            self.assertIn(iid, self.python, f"gallery.json 缺少 {iid}")
+            self.assertEqual(ids.count(iid), 1, f"{iid} 重复登记")
+            item = self.python[iid]
+            self.assertEqual(item["type"], "python")
+            self.assertEqual(item["rel"], path)
+            self.assertEqual(item["cmd"], f"python {path}")
+            self.assertIn("原创", item["tag"])
+            self.assertIn("Tkinter", item["tag"])
+            self.assertEqual(item.get("icon"), icon)
+            self.assertTrue((ROOT / path).is_file(), f"脚本不存在: {path}")
+            self.assertTrue(item.get("desc", "").strip(), iid)
+            self.assertTrue(2 <= len(item.get("tags", [])) <= 4, iid)
+        order = [p["id"] for p in self.data["python"]]
+        self.assertEqual(order[-4:], list(ROUND8_WORKS), "4 件新作应追加在 python 列表末尾")
+
+    def test_new_works_have_real_jpeg_thumbnails(self):
+        for iid in ROUND8_WORKS:
+            item = self.python[iid]
+            self.assertEqual(item.get("img"), f"assets/previews/{iid}.jpg")
+            blob = (ROOT / item["img"]).read_bytes()
+            self.assertEqual(blob[:3], b"\xff\xd8\xff", f"{iid} 不是 JPEG")
+            self.assertTrue(blob.rstrip().endswith(b"\xff\xd9"), f"{iid} JPEG 未正常结束")
+            self.assertGreater(len(blob), 12_000, f"{iid} 预览图过小，疑似空白")
+
+    def test_scripts_follow_tk_template(self):
+        common = (
+            "import tkinter as tk", "def run_gui", "root = tk.Tk()", "tk.Scale", "tk.Button",
+            "root.after(", "root.bind(\"<space>\"", "root.bind(\"<Escape>\"", "<Button-1>", "<Button-3>",
+            "暂停", "重置", "FPS", "MAX_", "def smoke(", "def render_preview(", "def main(",
+            "--smoke", "--preview", "--seconds", "argparse", "sys.exit(main())",
+        )
+        for iid, (_path, _path_id, cap, _icon) in ROUND8_WORKS.items():
+            src = self.src[iid]
+            self.assertGreater(len(src), 12000, iid)
+            for needle in common:
+                self.assertIn(needle, src, f"{iid} 缺少 {needle}")
+            self.assertIn(cap, src, f"{iid} 缺少上限常量 {cap}")
+            # tkinter 必须在 run_gui 内部延迟导入，--smoke / --preview 才能在无 tkinter 的环境里运行
+            first_import = src.find("import tkinter")
+            self.assertGreater(first_import, src.find("def run_gui"), f"{iid} 的 tkinter 应在 run_gui 内延迟导入")
+            self.assertEqual(src.count("import tkinter"), 1, f"{iid} 只应在 run_gui 内导入一次 tkinter")
+            self.assertIsNone(re.search(r"^\s*(?:from|import)\s+(?!argparse|math|random|struct|sys|zlib|colorsys|time|tkinter|pathlib|__future__)\w+",
+                                        src, re.M), f"{iid} 引入了标准库以外的依赖")
+            self.assertIsNone(re.search(r"TODO|FIXME|lorem ipsum|占位|placeholder", src, re.I), f"{iid} 残留占位")
+            compile(src, f"{iid}.py", "exec")               # 语法必须能编译
+
+    def test_new_works_have_content_fields(self):
+        for iid in ROUND8_WORKS:
+            item = self.python[iid]
+            for key, minimum in (("intro", 50), ("principle", 80), ("howto", 30)):
+                value = item.get(key, "")
+                self.assertIsInstance(value, str, f"{iid}.{key}")
+                self.assertEqual(value, value.strip(), f"{iid}.{key}")
+                self.assertGreaterEqual(len(value), minimum, f"{iid}.{key} 过短")
+                self.assertRegex(value, r"[\u4e00-\u9fff]", f"{iid}.{key} 应为中文")
+            learn = item.get("learn")
+            self.assertIsInstance(learn, list, iid)
+            self.assertTrue(2 <= len(learn) <= 5, iid)
+            for point in learn:
+                self.assertGreaterEqual(len(point), 6, f"{iid}.learn: {point}")
+
+    def test_new_works_in_learning_paths_once(self):
+        paths = self.data["paths"]
+        self.assertEqual(len(paths), 9)
+        steps = [s for p in paths for s in p["steps"]]
+        self.assertEqual(len(steps), 89)
+        self.assertEqual(len({s["id"] for s in steps}), 89, "有作品被重复收录或遗漏")
+        for iid, (_path, path_id, _cap, _icon) in ROUND8_WORKS.items():
+            hits = [(p["id"], s) for p in paths for s in p["steps"] if s["id"] == iid]
+            self.assertEqual(len(hits), 1, f"{iid} 在学习路径中应恰好出现一次")
+            self.assertEqual(hits[0][0], path_id, f"{iid} 应落在 {path_id} 路径")
+            self.assertGreaterEqual(len(hits[0][1]["why"].strip()), 8, iid)
+            self.assertIn(f'href="index.html#{iid}"', self.learn, f"learn.html 缺少 {iid} 的详情链接")
+            self.assertIn(self.python[iid]["rel"], self.learn, f"learn.html 缺少 {iid} 的脚本路径")
+        sizes = {p["id"]: len(p["steps"]) for p in paths}
+        self.assertEqual(sizes["fractals"], 10)
+        self.assertEqual(sizes["physics-chaos"], 11)
+
+    def test_learn_html_counts_updated(self):
+        self.assertNotIn("85 件", self.learn, "learn.html 静态文案仍写着 85 件")
+        self.assertIn("89 件", self.learn)
+        self.assertIn("89 件作品", self.learn)
+        self.assertIn('data-steps="89"', self.learn)
+
+    def test_index_embedded_includes_new_works(self):
+        embedded = json.loads(re.search(r"const ITEMS = (\[.*?\n\]);", self.index, re.S).group(1))
+        by_id = {it["id"]: it for it in embedded}
+        self.assertEqual(len(embedded), 89)
+        for iid in ROUND8_WORKS:
+            self.assertIn(iid, by_id)
+            self.assertEqual(by_id[iid]["intro"], self.python[iid]["intro"])
+            self.assertEqual(by_id[iid]["img"], f"assets/previews/{iid}.jpg")
+            self.assertEqual(by_id[iid]["cmd"], self.python[iid]["cmd"])
+            self.assertEqual(by_id[iid]["type"], "python")
+        self.assertIn("全部作品 (89)", self.index)
+        self.assertIn("🐍 Python 桌面动画 (23)", self.index)
+        self.assertIn("从全部 89 件作品里随机挑一件打开", self.index)
+
+    def test_readme_lists_new_works(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("（共 89 个", readme)
+        self.assertIn("Python 桌面动画展示（23 个", readme)
+        for iid, (path, _path_id, _cap, _icon) in ROUND8_WORKS.items():
+            self.assertIn(f"`{path}`", readme, f"README 缺少 {iid}")
 
 
 if __name__ == "__main__":

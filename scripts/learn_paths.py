@@ -1,7 +1,11 @@
-"""第 5 轮建立、第 6 轮增补：9 条学习路径的单一数据来源，由 apply_content.py 写入 gallery.json 的 `paths`。
+"""第 5 轮建立、第 6、7 轮增补：9 条学习路径的单一数据来源，由 apply_content.py 写入 gallery.json 的 `paths`。
 
 第 6 轮的 4 件 WebGL 着色器新作（polar_kaleidoscope / terrain_contours / sdf_raymarch / plasma_lamp）
-分别插进「曲线、对称与三维几何」与「3D 粒子与 WebGL 殿堂」两条路径，路径总数保持 9 条、每件恰好收录一次。
+分别插进「曲线、对称与三维几何」与「3D 粒子与 WebGL 殿堂」两条路径；第 7 轮的 4 件「种子复现」作品
+（seed_flowfield / seed_harmonograph / seed_vines / seed_constellation）依次落在 canvas-basics、
+geometry-symmetry、fractals、physics-chaos 末尾；第 8 轮的 4 件 Python 桌面动画
+（logistic_bifurcation / newton_fractal 落在 fractals，magnetic_pendulum / heat_field 落在 physics-chaos）
+接在各自路径末尾。路径总数保持 9 条、每件恰好收录一次（共 89 步）。
 """
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ PATHS = [
         "icon": "🎨",
         "title": "Canvas 生成艺术入门",
         "level": "入门",
-        "summary": "从静态纹样、层叠曲线到简单透视，先用 15 个零依赖 Canvas 小作品熟悉「一个 draw 循环 + 参数化几何」的创作方式。这一组几乎不需要数学基础，适合按顺序一路点开。",
+        "summary": "从静态纹样、层叠曲线到简单透视，先用 16 个零依赖 Canvas 小作品熟悉「一个 draw 循环 + 参数化几何」的创作方式；最后一站还会认识「种子 → 随机数 → 可复现画面」的写法。这一组几乎不需要数学基础，适合按顺序一路点开。",
         "steps": [
             ("gilded_dunes", "从最简单的正弦山脊开始，理解前后遮挡与循环动画。"),
             ("spiral_nebula", "把粒子放到旋臂方程上，第一次接触加色混合。"),
@@ -28,6 +32,7 @@ PATHS = [
             ("diffraction_crown", "把圈层编号映射成色相，再叠加多倍角波纹。"),
             ("hilbert_light", "用递归生成希尔伯特曲线，让光沿空间填充路径行进。"),
             ("gyroscope_sphere", "把二维圆弧升级成球面大圆，第一次做三维透视旋转。"),
+            ("seed_flowfield", "把种子变成流场与粒子起点，学会用拖尾和 URL 参数复现同一幅画。"),
         ],
     },
     {
@@ -50,6 +55,7 @@ PATHS = [
             ("polar_kaleidoscope", "极坐标按瓣数折叠再镜像，一个扇区就能铺满整面花窗。"),
             ("terrain_contours", "把噪声高度网格投影成三维山脉，再用 fwidth 画出等高线。"),
             ("sdf_raymarch", "从二维距离升级到三维 SDF 光线步进，加上软阴影与环境遮蔽。"),
+            ("seed_harmonograph", "把多组阻尼正弦叠加成 x、y 坐标，参数曲线也能用种子调校。"),
         ],
     },
     {
@@ -57,7 +63,7 @@ PATHS = [
         "icon": "🌿",
         "title": "分形与数学实验",
         "level": "进阶",
-        "summary": "这一组回答「简单规则如何长出无限细节」：分形树枝、DLA 雪花、L-system 植物、IFS 火焰、朱利亚集合、洛伦兹吸引子与黄金角曼陀罗。适合学完 Canvas 基础后按顺序挑战。",
+        "summary": "这一组回答「简单规则如何长出无限细节」：分形树枝、DLA 雪花、L-system 植物、IFS 火焰、朱利亚集合、洛伦兹吸引子与黄金角曼陀罗，最后用两件 Python 桌面动画亲手画出逻辑斯蒂分岔图与牛顿分形。适合学完 Canvas 基础后按顺序挑战。",
         "steps": [
             ("lightning_delta", "先看分形树：每条枝的末端再分叉，让亮度按层级传播。"),
             ("snow_crystal", "DLA 随机游走 + 碰到就粘，再加六重对称复制。"),
@@ -66,6 +72,9 @@ PATHS = [
             ("julia_lab", "逃逸时间算法：z→z²+c 的迭代次数决定颜色。"),
             ("lorenz_attractor_3d", "用 RK4 积分洛伦兹方程，按 R 亲手触发蝴蝶效应。"),
             ("neon_mandala", "用 Turtle 逐笔绘出旋轮线莲瓣与黄金角星网。"),
+            ("seed_vines", "用同一套递归分叉规则，让种子决定整座藤蔓花园的生长。"),
+            ("logistic_bifurcation", "逐列扫描逻辑斯蒂映射 x→r·x(1−x)，看倍周期怎样一步步走进混沌。"),
+            ("newton_fractal", "用牛顿迭代给复平面上的每个点找根，n 片吸引盆的边界就是自相似的分形。"),
         ],
     },
     {
@@ -73,7 +82,7 @@ PATHS = [
         "icon": "🪐",
         "title": "物理模拟与混沌",
         "level": "进阶",
-        "summary": "从驻波节线、波的叠加与弹簧质点开始，一路做到星系碰撞、开普勒轨道、双摆、引力弹弓与黑洞光线步进。每条都尽量把「物理量 → 数值积分 → 画面」这条链条讲清楚。",
+        "summary": "从驻波节线、波的叠加与弹簧质点开始，一路做到星系碰撞、开普勒轨道、双摆、引力弹弓与黑洞光线步进，最后用两件 Python 桌面动画模拟磁摆混沌与热传导。每条都尽量把「物理量 → 数值积分 → 画面」这条链条讲清楚。",
         "steps": [
             ("chladni_sand", "驻波振幅公式选出节线，沙粒在三种模态间迁移。"),
             ("wave_interference", "三组余弦叠加并逐像素映射成青金干涉纹。"),
@@ -83,6 +92,9 @@ PATHS = [
             ("double_pendulum", "拉格朗日方程 + RK4，看微小初值差异如何放大。"),
             ("slingshot", "速度 Verlet 积分下的引力弹弓与八字三体。"),
             ("black_hole", "全屏光线步进弯曲测地线，并用多普勒因子提亮吸积盘。"),
+            ("seed_constellation", "弹簧轨道加平方反比引力：让星尘绕着恒星转，也被指针牵着走。"),
+            ("magnetic_pendulum", "RK4 积分三磁铁阻尼摆，再用轨迹颜色把分形的归属盆地画出来。"),
+            ("heat_field", "二维热方程显式差分 + 绝热边界，把扩散中的温度场上色成热成像。"),
         ],
     },
     {

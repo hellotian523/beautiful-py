@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>种子流场织带 · Seed Flowfield</title>
+<style>
+  :root { --bg:#050a14; --panel:rgba(8,13,24,.84); --line:rgba(150,180,235,.24); --txt:#eef4ff; --muted:#93a3c2; --accent:#7fd8ff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; z-index: 3; }
+  .hud h1 { font-size: clamp(17px, 2.5vw, 25px); letter-spacing: .02em; text-shadow: 0 2px 16px rgba(0,0,0,.85); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 3px; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(920px, calc(100vw - 20px)); max-height: min(48dvh, 320px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    backdrop-filter: blur(10px); display: grid; gap: 10px; z-index: 4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  .seedbox { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .seedbox input { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(5,9,18,.9); color: var(--txt); font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .seedbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(18,34,58,.8); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #05131f; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px); z-index: 9;
+    background: rgba(5,10,20,.94); color: var(--txt); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.clean .hud, body.clean .panel, body.clean .toast { display: none !important; }
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 17px; }
+    .hud p { font-size: 11.5px; }
+    .panel { padding: 10px; gap: 8px; border-radius: 14px; }
+    .ctl { flex-basis: 46%; }
+    button { padding: 5px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="种子流场织带：成千上万条彩色丝线沿着由种子决定的流场积分前进，拖尾叠成绸缎般的纹理；移动或拖动指针会在附近卷出一个漩涡"></canvas>
+<header class="hud">
+  <h1>种子流场织带</h1>
+  <p>移动/拖动指针卷起漩涡 · 空格暂停 · R 重置 · N 换种子 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="seedbox"><span>种子</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="20260708" aria-label="种子编号（1–9 位数字）" /><button type="button" id="seedApply">应用</button></label>
+    <button type="button" id="randomSeed" title="随机生成一个新种子">🎲 随机种子</button>
+    <button type="button" id="copySeed" title="复制带 ?seed= 的链接，别人打开得到同一幅织带">🔗 复制种子链接</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>丝线数量</span><input id="count" type="range" min="300" max="1600" step="50" value="900" /><output id="countOut">900</output></label>
+    <label class="ctl"><span>流场尺度</span><input id="scale" type="range" min="2" max="12" step="1" value="6" /><output id="scaleOut">6</output></label>
+    <label class="ctl"><span>拖尾长度</span><input id="trail" type="range" min="80" max="320" step="10" value="170" /><output id="trailOut">170</output></label>
+    <label class="ctl"><span>流速</span><input id="speed" type="range" min="20" max="180" step="5" value="100" /><output id="speedOut">1.0×</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  "use strict";
+  // URL 参数：?seed=123456 固定种子与流场；?shot=1 同步预演固定步数后输出静帧
+  const params = new URLSearchParams(location.search);
+  const SHOT = params.get("shot") === "1";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR_CAP = 2;
+  const MAX_PARTICLES = 1800;
+  const DEFAULT_SEED = 20260708;
+
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel"), seedInput = $("seed"), toggleBtn = $("toggle"), stat = $("stat"), toastEl = $("toast");
+  if (SHOT) document.body.classList.add("clean");
+
+  const PALETTES = [
+    { name: "极夜青", bg: [5, 10, 20], cols: [[196, 92, 62], [212, 86, 70], [172, 88, 58], [44, 96, 64], [318, 78, 70]] },
+    { name: "熔金", bg: [18, 8, 5], cols: [[32, 96, 62], [14, 92, 58], [48, 98, 68], [346, 78, 62], [286, 62, 68]] },
+    { name: "苔原", bg: [5, 16, 12], cols: [[150, 82, 58], [96, 70, 60], [182, 86, 64], [48, 90, 66], [264, 60, 70]] },
+    { name: "绯雾", bg: [18, 6, 18], cols: [[330, 90, 68], [270, 82, 72], [198, 88, 68], [20, 94, 66], [52, 94, 68]] }
+  ];
+
+  const state = {
+    seed: DEFAULT_SEED, pal: 0, time: 0, paused: reduceMotion, dpr: 1, cw: 1, ch: 1, w: 0, h: 0,
+    count: 900, scale: 6, trail: 170, speed: 100, acc: 0,
+    pointer: { active: false, nx: 0.5, ny: 0.5, down: false, dir: 1, lastNudge: 0 }
+  };
+  let field = null, particles = [], rafId = 0, lastT = 0, toastTimer = 0, rebuildTimer = 0;
+
+  // ---------- 种子与随机数 ----------
+  function normalizeSeed(raw) {
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "").slice(0, 9);
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function hashSeed(text) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const makeRng = (seed, salt) => mulberry32(hashSeed(salt + ":" + seed));
+  const hash01 = (text) => hashSeed(text) / 4294967296;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  // ---------- 流场与粒子 ----------
+  function buildField() {
+    const rng = makeRng(state.seed, "flow-field");
+    field = {
+      f1: 0.7 + rng() * 1.2, f2: 0.7 + rng() * 1.3, f3: 0.6 + rng() * 1.1,
+      p1: rng() * 6.283, p2: rng() * 6.283, p3: rng() * 6.283,
+      bias: (rng() - 0.5) * 1.1, swirl: rng() < 0.5 ? -1 : 1
+    };
+  }
+  function fieldAngle(nx, ny, aspect) {
+    const k = state.scale;
+    const xx = (nx - 0.5) * aspect, yy = ny - 0.5, t = state.time;
+    const a = Math.sin(yy * k * field.f1 + field.p1 + t * 0.12) * 1.5
+      + Math.cos(xx * k * field.f2 + field.p2 - t * 0.09) * 1.35
+      + Math.sin((xx + yy) * k * field.f3 * 0.65 + field.p3 + t * 0.05) * 1.05
+      + field.bias;
+    let vx = Math.cos(a), vy = Math.sin(a);
+    if (state.pointer.active) {
+      const dx = (nx - state.pointer.nx) * aspect, dy = ny - state.pointer.ny;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.32) {
+        const kk = Math.pow(1 - d / 0.32, 2) * 4.2 * state.pointer.dir * field.swirl;
+        const inv = 1 / (d + 1e-4);
+        vx += (-dy * inv) * kk;
+        vy += (dx * inv) * kk;
+      }
+    }
+    return Math.atan2(vy, vx);
+  }
+
+  function makeParticle(rng, id, gen) {
+    const P = PALETTES[state.pal];
+    const col = P.cols[Math.floor(rng() * P.cols.length)];
+    return {
+      id, gen, x: rng() * 1.04 - 0.02, y: rng() * 1.04 - 0.02, px: 0, py: 0,
+      h: col[0] + (rng() - 0.5) * 18, s: col[1], l: col[2] + (rng() - 0.5) * 12,
+      w: 0.55 + rng() * 1.05, a: 0.28 + rng() * 0.34, life: 0, maxLife: 60 + Math.floor(rng() * 140),
+      head: id % 5 === 0
+    };
+  }
+  function buildParticles() {
+    const rng = makeRng(state.seed, "flow-particles");
+    const n = Math.min(MAX_PARTICLES, Math.max(1, Math.round(state.count)));
+    particles = [];
+    for (let i = 0; i < n; i++) {
+      const p = makeParticle(rng, i, 0);
+      p.px = p.x; p.py = p.y;
+      particles.push(p);
+    }
+  }
+  function respawn(p) {
+    p.gen++;
+    p.x = hash01(state.seed + ":x:" + p.id + ":" + p.gen) * 1.04 - 0.02;
+    p.y = hash01(state.seed + ":y:" + p.id + ":" + p.gen) * 1.04 - 0.02;
+    p.px = p.x; p.py = p.y;
+    p.life = 0;
+    p.maxLife = 70 + Math.floor(hash01(state.seed + ":l:" + p.id) * state.trail);
+  }
+
+  function simulateSteps(steps) {
+    if (!steps || !particles.length) return;
+    const aspect = state.cw / state.ch;
+    const stepLen = 0.0021 * (state.speed / 100);
+    const trailLimit = state.trail;
+    for (let s = 0; s < steps; s++) {
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const a = fieldAngle(p.x, p.y, aspect);
+        p.px = p.x; p.py = p.y;
+        p.x += Math.cos(a) * stepLen;
+        p.y += Math.sin(a) * stepLen;
+        p.life++;
+        if (p.x < -0.03 || p.x > 1.03 || p.y < -0.03 || p.y > 1.03 || p.life > Math.min(trailLimit, p.maxLife)) {
+          respawn(p);
+          continue;
+        }
+        ctx.strokeStyle = "hsla(" + p.h.toFixed(0) + "," + p.s + "%," + p.l.toFixed(0) + "%," + p.a + ")";
+        ctx.lineWidth = p.w;
+        ctx.beginPath();
+        ctx.moveTo(p.px * state.w, p.py * state.h);
+        ctx.lineTo(p.x * state.w, p.y * state.h);
+        ctx.stroke();
+      }
+    }
+    // 少量发光“头点”，让丝线有方向感
+    for (let i = 0; i < particles.length; i += 5) {
+      const p = particles[i];
+      ctx.fillStyle = "hsla(" + p.h.toFixed(0) + ",100%,84%," + (p.a + 0.35).toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.arc(p.x * state.w, p.y * state.h, p.w * 0.95, 0, 6.283);
+      ctx.fill();
+    }
+  }
+
+  function fillBackground() {
+    const P = PALETTES[state.pal];
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    const g = ctx.createRadialGradient(state.cw * 0.5, state.ch * 0.45, 0, state.cw * 0.5, state.ch * 0.45, Math.max(state.cw, state.ch) * 0.75);
+    g.addColorStop(0, "rgb(" + (P.bg[0] + 8) + "," + (P.bg[1] + 10) + "," + (P.bg[2] + 16) + ")");
+    g.addColorStop(1, "rgb(" + P.bg.join(",") + ")");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, state.cw, state.ch);
+  }
+  function fadeTrail() {
+    const P = PALETTES[state.pal];
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.fillStyle = "rgba(" + P.bg.join(",") + ",0.032)";
+    ctx.fillRect(0, 0, state.cw, state.ch);
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w !== state.w || h !== state.h) { state.w = w; state.h = h; canvas.width = w; canvas.height = h; }
+    state.dpr = dpr; state.cw = cw; state.ch = ch;
+  }
+
+  function redrawCanvas() {
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.lineCap = "round";
+    fillBackground();
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.lineCap = "round";
+  }
+
+  // 从种子重新预演固定的步数，得到每次一致的起始画面
+  function rebuild(resetTime) {
+    if (resetTime) state.time = (SHOT || reduceMotion) ? 6 : 0;
+    buildField();
+    buildParticles();
+    state.acc = 0;
+    redrawCanvas();
+    const warm = SHOT ? Math.min(state.trail, 190) : Math.min(state.trail, 130);
+    simulateSteps(warm);
+    syncOutputs();
+  }
+
+  // ---------- 动画 ----------
+  function animating() { return !state.paused && !reduceMotion && !SHOT && !document.hidden; }
+  function schedule() {
+    if (rafId || !animating()) return;
+    lastT = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    rafId = 0;
+    if (!animating()) return;
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    state.time += dt;
+    fadeTrail();
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.lineCap = "round";
+    state.acc += dt * 60 * (state.speed / 100) * 2.1;
+    const n = Math.min(10, Math.floor(state.acc));
+    state.acc -= n;
+    if (n > 0) simulateSteps(n);
+    rafId = requestAnimationFrame(frame);
+  }
+  function cancelLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+
+  // 暂停或静帧时也能用指针推动流场：小步预演几帧
+  function nudge(steps) {
+    if (animating()) return;
+    fadeTrail();
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.lineCap = "round";
+    simulateSteps(steps);
+  }
+
+  // ---------- 控件 ----------
+  function syncOutputs() {
+    $("countOut").textContent = String(particles.length || state.count);
+    $("scaleOut").textContent = String(state.scale);
+    $("trailOut").textContent = String(state.trail);
+    $("speedOut").textContent = (state.speed / 100).toFixed(1) + "×";
+    stat.textContent = "种子 " + state.seed + " · " + PALETTES[state.pal].name + (reduceMotion && !SHOT ? " · 静帧" : "");
+  }
+  function syncPauseUi() {
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+  }
+  function syncUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      history.replaceState(null, "", u.toString());
+    } catch (e) { /* 忽略 */ }
+  }
+  function applySeed(raw, announce) {
+    const seed = normalizeSeed(raw);
+    state.seed = seed || DEFAULT_SEED;
+    state.pal = state.seed % PALETTES.length;
+    seedInput.value = String(state.seed);
+    state.time = 0;
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    rebuild(true);
+    drawAfterRebuild();
+    if (announce) toast("已应用种子 " + state.seed + "，流场与丝线已重新生成");
+  }
+  function drawAfterRebuild() {
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function randomSeed() {
+    applySeed(100000 + Math.floor(Math.random() * 899999999), true);
+  }
+  async function copySeedLink() {
+    let link = "";
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      link = u.toString();
+    } catch (e) { link = location.href.split("?")[0].split("#")[0] + "?seed=" + state.seed; }
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(link); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch (e) { ok = false; }
+    }
+    toast(ok ? "种子链接已复制：打开就是同一幅流场织带" : "复制失败，请手动复制地址栏里的 ?seed=" + state.seed);
+  }
+  function resetAll() {
+    state.time = (SHOT || reduceMotion) ? 6 : 0;
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    rebuild(true);
+    drawAfterRebuild();
+  }
+  function togglePause() {
+    if (SHOT) return;
+    state.paused = !state.paused;
+    syncPauseUi();
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function queueRebuild() {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(() => {
+      const t = state.time;
+      rebuild(false);
+      state.time = t;
+      if (animating()) schedule(); else cancelLoop();
+    }, 90);
+  }
+
+  $("seedApply").addEventListener("click", () => applySeed(seedInput.value, true));
+  seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applySeed(seedInput.value, true); } });
+  $("randomSeed").addEventListener("click", randomSeed);
+  $("copySeed").addEventListener("click", copySeedLink);
+  $("count").addEventListener("input", (e) => { state.count = +e.target.value; $("countOut").textContent = String(state.count); queueRebuild(); });
+  $("scale").addEventListener("input", (e) => { state.scale = +e.target.value; $("scaleOut").textContent = String(state.scale); queueRebuild(); });
+  $("trail").addEventListener("input", (e) => { state.trail = +e.target.value; $("trailOut").textContent = String(state.trail); queueRebuild(); });
+  $("speed").addEventListener("input", (e) => { state.speed = +e.target.value; syncOutputs(); });
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => {
+    state.pal = (state.pal + 1) % PALETTES.length;
+    const t = state.time;
+    rebuild(false);
+    state.time = t;
+    syncOutputs();
+    if (animating()) schedule(); else cancelLoop();
+  });
+
+  // ---------- 指针交互（鼠标 / 触摸 / 笔） ----------
+  function setPointer(e) {
+    state.pointer.nx = e.clientX / state.cw;
+    state.pointer.ny = e.clientY / state.ch;
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    state.pointer.active = true; state.pointer.down = true;
+    setPointer(e);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    nudge(10);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" || state.pointer.down) {
+      state.pointer.active = true;
+      setPointer(e);
+      if (!animating()) {
+        const now = performance.now();
+        if (now - state.pointer.lastNudge > 48) { state.pointer.lastNudge = now; nudge(3); }
+      }
+    }
+  });
+  function endPointer(e) {
+    state.pointer.down = false;
+    if (!e || e.pointerType !== "mouse") state.pointer.active = false;
+    try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") state.pointer.active = false; });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "n" || e.key === "N") randomSeed();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  // ---------- 尺寸变化 / 页面隐藏时暂停 ----------
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resize();
+      const keep = state.time;
+      rebuild(false);
+      state.time = keep;
+      if (animating()) schedule(); else cancelLoop();
+    }, 100);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelLoop();
+    else { if (animating()) schedule(); }
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  const urlSeed = normalizeSeed(params.get("seed"));
+  state.seed = urlSeed || DEFAULT_SEED;
+  state.pal = state.seed % PALETTES.length;
+  seedInput.value = String(state.seed);
+  state.time = (SHOT || reduceMotion) ? 6 : 0;
+  state.paused = reduceMotion && !SHOT;
+  rebuild(false);
+  syncPauseUi();
+  if (reduceMotion && !SHOT) { stat.textContent = "种子 " + state.seed + " · 已按「减少动态效果」显示静帧"; toggleBtn.title = "系统开启了减少动态效果，已显示静帧；移动指针或点继续可推动流场"; }
+  if (!SHOT) syncUrl();
+  drawAfterRebuild();
+})();
+</script>
+</body>
+</html>

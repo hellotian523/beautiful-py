@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>种子星图引力 · Seed Constellation</title>
+<style>
+  :root { --bg:#040816; --panel:rgba(9,14,34,.84); --line:rgba(150,175,255,.24); --txt:#eef2ff; --muted:#96a3c8; --accent:#9ec5ff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; z-index: 3; }
+  .hud h1 { font-size: clamp(17px, 2.5vw, 25px); letter-spacing: .02em; text-shadow: 0 2px 16px rgba(0,0,0,.85); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 3px; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(920px, calc(100vw - 20px)); max-height: min(48dvh, 320px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    backdrop-filter: blur(10px); display: grid; gap: 10px; z-index: 4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  .seedbox { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .seedbox input { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(6,10,26,.9); color: var(--txt); font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .seedbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(22,30,66,.8); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #0a1630; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px); z-index: 9;
+    background: rgba(8,12,30,.94); color: var(--txt); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.clean .hud, body.clean .panel, body.clean .toast { display: none !important; }
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 17px; }
+    .hud p { font-size: 11.5px; }
+    .panel { padding: 10px; gap: 8px; border-radius: 14px; }
+    .ctl { flex-basis: 46%; }
+    button { padding: 5px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="种子星图引力：由种子撒出的恒星被近邻连线成星座，星尘绕着恒星旋转；移动或按住指针会像引力透镜一样把附近的星与星尘拉向自己"></canvas>
+<header class="hud">
+  <h1>种子星图引力</h1>
+  <p>移动/按住指针产生引力 · 空格暂停 · R 重置 · N 换种子 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="seedbox"><span>种子</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="20260709" aria-label="种子编号（1–9 位数字）" /><button type="button" id="seedApply">应用</button></label>
+    <button type="button" id="randomSeed" title="随机生成一个新种子">🎲 随机种子</button>
+    <button type="button" id="copySeed" title="复制带 ?seed= 的链接，别人打开得到同一片星空">🔗 复制种子链接</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>恒星数量</span><input id="count" type="range" min="60" max="160" step="5" value="110" /><output id="countOut">110</output></label>
+    <label class="ctl"><span>连线距离</span><input id="link" type="range" min="10" max="40" step="1" value="22" /><output id="linkOut">0.22</output></label>
+    <label class="ctl"><span>指针引力</span><input id="gravity" type="range" min="0" max="100" step="1" value="45" /><output id="gravityOut">0.45</output></label>
+    <label class="ctl"><span>星速</span><input id="speed" type="range" min="10" max="100" step="5" value="40" /><output id="speedOut">0.40</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  "use strict";
+  // URL 参数：?seed=123456 固定星图；?shot=1 同步预演固定步数后输出静帧
+  const params = new URLSearchParams(location.search);
+  const SHOT = params.get("shot") === "1";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR_CAP = 2;
+  const MAX_PARTICLES = 360;
+  const MAX_STARS = 160;
+  const MIN_STARS = 60;
+  const DEFAULT_SEED = 20260709;
+  const TAU = Math.PI * 2;
+
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel"), seedInput = $("seed"), toggleBtn = $("toggle"), stat = $("stat"), toastEl = $("toast");
+  if (SHOT) document.body.classList.add("clean");
+
+  const PALETTES = [
+    { name: "靛夜", bg0: "#040816", bg1: "#0c1534", hue0: 198, hueSpan: 62, line: "152,190,255",
+      neb: ["rgba(64,104,255,.16)", "rgba(126,72,228,.13)", "rgba(40,166,220,.10)"], dust: "#c4e2ff" },
+    { name: "紫霞", bg0: "#0c0618", bg1: "#1f0e36", hue0: 262, hueSpan: 68, line: "204,164,255",
+      neb: ["rgba(150,80,255,.17)", "rgba(255,96,170,.11)", "rgba(90,110,255,.12)"], dust: "#ecd8ff" },
+    { name: "翠湖", bg0: "#03120f", bg1: "#08271f", hue0: 150, hueSpan: 70, line: "150,240,210",
+      neb: ["rgba(40,200,150,.14)", "rgba(60,150,230,.11)", "rgba(180,230,90,.08)"], dust: "#cdfbe9" },
+    { name: "琥珀", bg0: "#120b05", bg1: "#28170a", hue0: 32, hueSpan: 42, line: "255,206,140",
+      neb: ["rgba(255,150,60,.15)", "rgba(255,90,90,.10)", "rgba(255,210,120,.09)"], dust: "#ffe6bb" }
+  ];
+
+  const state = {
+    seed: DEFAULT_SEED, pal: 0, time: 0, paused: reduceMotion, dpr: 1, cw: 1, ch: 1, w: 0, h: 0,
+    count: 110, link: 22, gravity: 45, speed: 40,
+    pointer: { active: false, down: false, x: 0, y: 0, nx: 0.5, ny: 0.5, lastNudge: 0 }
+  };
+  let pool = [], edges = [], dust = [], rafId = 0, lastT = 0, toastTimer = 0, dragging = false;
+
+  // ---------- 种子与随机数 ----------
+  function normalizeSeed(raw) {
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "").slice(0, 9);
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function hashSeed(text) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const makeRng = (seed, salt) => mulberry32(hashSeed(salt + ":" + seed));
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  const minDim = () => Math.min(state.cw, state.ch);
+
+  // ---------- 星图（全部来自种子） ----------
+  function buildPool() {
+    const rng = makeRng(state.seed, "constellation-stars");
+    const P = PALETTES[state.pal];
+    pool = [];
+    for (let i = 0; i < MAX_STARS; i++) {
+      pool.push({
+        nx: 0.035 + rng() * 0.93, ny: 0.05 + rng() * 0.9,
+        size: 0.7 + Math.pow(rng(), 2.1) * 2.7,
+        hue: P.hue0 + rng() * P.hueSpan,
+        light: 82 + rng() * 14,
+        tw: 0.45 + rng() * 0.5, ph: rng() * TAU, spd: 0.6 + rng() * 1.7,
+        bright: rng() < 0.14,
+        ox: 0, oy: 0
+      });
+    }
+  }
+  function activeStars() { return pool.slice(0, Math.min(MAX_STARS, state.count)); }
+
+  // 近邻连线：距离在 minDim 单位下小于阈值就连
+  function buildEdges() {
+    const stars = activeStars();
+    const M = minDim();
+    const thr = (state.link / 100) * 0.42;
+    edges = [];
+    for (let i = 0; i < stars.length; i++) {
+      for (let j = i + 1; j < stars.length; j++) {
+        const dx = (stars[i].nx - stars[j].nx) * state.cw / M;
+        const dy = (stars[i].ny - stars[j].ny) * state.ch / M;
+        const d = Math.hypot(dx, dy);
+        if (d < thr) edges.push([i, j, d / thr]);
+      }
+    }
+  }
+
+  // 星尘：每颗恒星带 0–2 粒，绕恒星旋转并受指针引力牵引
+  function buildDust() {
+    const rng = makeRng(state.seed, "constellation-dust");
+    const stars = activeStars();
+    const M = minDim();
+    const P = PALETTES[state.pal];
+    dust = [];
+    for (let i = 0; i < stars.length && dust.length < MAX_PARTICLES; i++) {
+      const s = stars[i];
+      const n = 1 + (rng() < 0.72 ? 1 : 0);
+      const sx = s.nx * state.cw / M, sy = s.ny * state.ch / M;
+      for (let k = 0; k < n && dust.length < MAX_PARTICLES; k++) {
+        const r = 0.012 + rng() * 0.036;
+        const ang = rng() * TAU;
+        const w = (0.6 + rng() * 1.5) * (rng() < 0.5 ? -1 : 1);
+        dust.push({
+          s: i, r, ang, w, x: sx + Math.cos(ang) * r, y: sy + Math.sin(ang) * r, vx: 0, vy: 0,
+          size: 0.7 + rng() * 1.4, a: 0.4 + rng() * 0.45,
+          hue: P.hue0 + rng() * (P.hueSpan + 20)
+        });
+      }
+    }
+  }
+
+  function rebuildAll() {
+    buildEdges();
+    buildDust();
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w !== state.w || h !== state.h) { state.w = w; state.h = h; canvas.width = w; canvas.height = h; }
+    state.dpr = dpr; state.cw = cw; state.ch = ch;
+  }
+
+  // ---------- 更新 ----------
+  function simulate(dt) {
+    state.time += dt;
+    const stars = activeStars();
+    const M = minDim();
+    const px = state.pointer.x, py = state.pointer.y;
+    const grav = state.gravity / 100;
+    // 恒星被指针微微吸引，离开后弹回原位
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      let tx = 0, ty = 0;
+      if (state.pointer.active && grav > 0) {
+        const dx = px - s.nx * state.cw / M, dy = py - s.ny * state.ch / M;
+        const d = Math.hypot(dx, dy);
+        const f = grav * 0.34 / (1 + d * d * 2.2);
+        tx = dx * f; ty = dy * f;
+      }
+      const k = Math.min(1, dt * 4.5);
+      s.ox += (tx - s.ox) * k;
+      s.oy += (ty - s.oy) * k;
+    }
+    // 星尘：弹簧系在轨道目标点上，同时受阻尼与指针引力
+    const damp = Math.exp(-dt * 1.7);
+    for (let i = 0; i < dust.length; i++) {
+      const p = dust[i];
+      const s = stars[p.s];
+      if (!s) continue;
+      p.ang += p.w * dt;
+      const tx = s.nx * state.cw / M + s.ox + Math.cos(p.ang) * p.r;
+      const ty = s.ny * state.ch / M + s.oy + Math.sin(p.ang) * p.r;
+      let ax = (tx - p.x) * 7, ay = (ty - p.y) * 7;
+      if (state.pointer.active && grav > 0) {
+        const dx = px - p.x, dy = py - p.y;
+        const d2 = dx * dx + dy * dy + 0.03;
+        const inv = 1 / Math.sqrt(d2);
+        const f = Math.min(10, grav * 1.15 / d2);
+        ax += dx * inv * f; ay += dy * inv * f;
+      }
+      p.vx = (p.vx + ax * dt) * damp;
+      p.vy = (p.vy + ay * dt) * damp;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    // 星尘数量随恒星数变化时，多出的部分缓慢回到轨道（buildDust 已重建，这里只兜底）
+  }
+
+  function warmup(steps) {
+    for (let i = 0; i < steps; i++) simulate(1 / 60);
+  }
+
+  // ---------- 绘制 ----------
+  function draw() {
+    const { cw, ch, dpr } = state;
+    const P = PALETTES[state.pal];
+    const M = minDim();
+    const t = state.time;
+    const grav = state.gravity / 100;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+
+    // 背景与星云
+    const bg = ctx.createLinearGradient(0, 0, cw * 0.35, ch);
+    bg.addColorStop(0, P.bg0); bg.addColorStop(1, P.bg1);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+    const nebSpots = [
+      [cw * (0.28 + 0.06 * Math.sin(t * 0.07)), ch * (0.34 + 0.05 * Math.cos(t * 0.06)), M * 0.62],
+      [cw * (0.74 + 0.05 * Math.cos(t * 0.05)), ch * (0.62 + 0.05 * Math.sin(t * 0.08)), M * 0.55],
+      [cw * (0.52 + 0.08 * Math.sin(t * 0.04 + 1.7)), ch * (0.2 + 0.04 * Math.cos(t * 0.05 + 0.6)), M * 0.42]
+    ];
+    for (let i = 0; i < 3; i++) {
+      const [gx, gy, gr] = nebSpots[i];
+      const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      g.addColorStop(0, P.neb[i]); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, cw, ch);
+    }
+
+    // 远景微尘（固定，来自种子）
+    const rr = makeRng(state.seed, "constellation-haze");
+    ctx.fillStyle = P.dust;
+    for (let i = 0; i < 90; i++) {
+      const hx = rr() * cw, hy = rr() * ch, hs = 0.4 + rr() * 0.9, ha = 0.06 + rr() * 0.16;
+      ctx.globalAlpha = ha * (0.7 + 0.3 * Math.sin(t * 0.8 + i));
+      ctx.beginPath(); ctx.arc(hx, hy, hs, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const stars = activeStars();
+
+    // 星座连线
+    ctx.lineCap = "round";
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i], a = stars[e[0]], b = stars[e[1]];
+      if (!a || !b) continue;
+      const ax = a.nx * cw + a.ox * M, ay = a.ny * ch + a.oy * M;
+      const bx = b.nx * cw + b.ox * M, by = b.ny * ch + b.oy * M;
+      const k = 1 - e[2];
+      ctx.strokeStyle = "rgba(" + P.line + "," + (0.06 + k * k * 0.42).toFixed(3) + ")";
+      ctx.lineWidth = 0.55 + k * 0.75;
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    }
+
+    // 恒星
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const x = s.nx * cw + s.ox * M, y = s.ny * ch + s.oy * M;
+      const tw = 0.62 + 0.38 * Math.sin(t * s.spd + s.ph);
+      const r = s.size * (0.75 + 0.35 * tw);
+      const col = "hsla(" + s.hue.toFixed(1) + ",95%," + s.light.toFixed(0) + "%,";
+      // 柔光
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 5.2);
+      g.addColorStop(0, col + (0.3 * tw).toFixed(3) + ")");
+      g.addColorStop(1, col + "0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r * 5.2, 0, TAU); ctx.fill();
+      // 星核
+      ctx.fillStyle = col + (0.78 + 0.2 * tw).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(x, y, Math.max(0.6, r * 0.62), 0, TAU); ctx.fill();
+      // 亮星十字星芒
+      if (s.bright) {
+        const len = r * (4.2 + 2.2 * tw);
+        ctx.strokeStyle = col + (0.32 * tw).toFixed(3) + ")";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(x - len, y); ctx.lineTo(x + len, y);
+        ctx.moveTo(x, y - len); ctx.lineTo(x, y + len);
+        ctx.stroke();
+      }
+    }
+
+    // 星尘
+    for (let i = 0; i < dust.length; i++) {
+      const p = dust[i];
+      const x = p.x * M, y = p.y * M;
+      const tw = 0.7 + 0.3 * Math.sin(t * 3.1 + p.ang * 2.3 + i);
+      ctx.fillStyle = "hsla(" + p.hue.toFixed(1) + ",95%,80%," + (p.a * tw).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(x, y, p.size, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+
+    // 指针引力透镜的柔光提示
+    if (state.pointer.active && !SHOT && grav > 0) {
+      const gx = state.pointer.nx * cw, gy = state.pointer.ny * ch;
+      const gr = M * (0.09 + grav * 0.1);
+      const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      g.addColorStop(0, "rgba(190,215,255," + (0.1 + grav * 0.1).toFixed(3) + ")");
+      g.addColorStop(0.45, "rgba(150,180,255,0.05)");
+      g.addColorStop(1, "rgba(150,180,255,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(gx, gy, gr, 0, TAU); ctx.fill();
+      ctx.strokeStyle = "rgba(200,220,255,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(gx, gy, gr * 0.42, 0, TAU); ctx.stroke();
+    }
+  }
+
+  // ---------- 动画 ----------
+  function animating() { return !state.paused && !reduceMotion && !SHOT && !document.hidden; }
+  function schedule() {
+    if (rafId || !animating()) return;
+    lastT = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    rafId = 0;
+    if (!animating()) return;
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    simulate(dt * (0.35 + (state.speed / 100) * 1.65));
+    draw();
+    rafId = requestAnimationFrame(frame);
+  }
+  function cancelLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+
+  // ---------- 控件 ----------
+  function syncOutputs() {
+    $("countOut").textContent = String(state.count);
+    $("linkOut").textContent = (state.link / 100).toFixed(2);
+    $("gravityOut").textContent = (state.gravity / 100).toFixed(2);
+    $("speedOut").textContent = (state.speed / 100).toFixed(2);
+    stat.textContent = "种子 " + state.seed + " · " + PALETTES[state.pal].name + " · " + state.count + " 星" + (reduceMotion && !SHOT ? " · 静帧" : "");
+  }
+  function syncPauseUi() {
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+  }
+  function syncUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      history.replaceState(null, "", u.toString());
+    } catch (e) { /* 忽略 */ }
+  }
+  function restart() {
+    state.time = (SHOT || reduceMotion) ? 2.5 : 0;
+    state.pointer.active = false; state.pointer.down = false;
+    for (const s of pool) { s.ox = 0; s.oy = 0; }
+    buildPool();
+    rebuildAll();
+    if (SHOT) warmup(150);
+    else if (reduceMotion) warmup(70);
+    syncOutputs();
+    draw();
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function applySeed(raw, announce) {
+    const seed = normalizeSeed(raw);
+    state.seed = seed || DEFAULT_SEED;
+    state.pal = state.seed % PALETTES.length;
+    seedInput.value = String(state.seed);
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    restart();
+    if (!SHOT) syncUrl();
+    if (announce) toast("已应用种子 " + state.seed + "，星图已重新撒点连线");
+  }
+  function randomSeed() {
+    applySeed(100000 + Math.floor(Math.random() * 899999999), true);
+  }
+  async function copySeedLink() {
+    let link = "";
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      link = u.toString();
+    } catch (e) { link = location.href.split("?")[0].split("#")[0] + "?seed=" + state.seed; }
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(link); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch (e) { ok = false; }
+    }
+    toast(ok ? "种子链接已复制：打开就是同一片星空" : "复制失败，请手动复制地址栏里的 ?seed=" + state.seed);
+  }
+  function resetAll() {
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    restart();
+  }
+  function togglePause() {
+    if (SHOT) return;
+    state.paused = !state.paused;
+    syncPauseUi();
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function setCount(v) {
+    state.count = Math.max(MIN_STARS, Math.min(MAX_STARS, Math.round(v)));
+    rebuildAll();
+    // 新加入的星尘从轨道目标位置直接起步，避免从原点飞入
+    const M = minDim(), stars = activeStars();
+    for (const p of dust) {
+      const s = stars[p.s];
+      if (s && Math.hypot(p.x - s.nx * state.cw / M, p.y - s.ny * state.ch / M) > 0.5) {
+        p.x = s.nx * state.cw / M + Math.cos(p.ang) * p.r;
+        p.y = s.ny * state.ch / M + Math.sin(p.ang) * p.r;
+        p.vx = 0; p.vy = 0;
+      }
+    }
+    syncOutputs();
+    draw();
+  }
+
+  $("seedApply").addEventListener("click", () => applySeed(seedInput.value, true));
+  seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applySeed(seedInput.value, true); } });
+  $("randomSeed").addEventListener("click", randomSeed);
+  $("copySeed").addEventListener("click", copySeedLink);
+  $("count").addEventListener("input", (e) => setCount(+e.target.value));
+  $("link").addEventListener("input", (e) => { state.link = +e.target.value; buildEdges(); syncOutputs(); draw(); });
+  $("gravity").addEventListener("input", (e) => { state.gravity = +e.target.value; syncOutputs(); draw(); });
+  $("speed").addEventListener("input", (e) => { state.speed = +e.target.value; syncOutputs(); });
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => {
+    state.pal = (state.pal + 1) % PALETTES.length;
+    buildPool();
+    rebuildAll();
+    syncOutputs();
+    draw();
+    if (animating()) schedule(); else cancelLoop();
+  });
+
+  // ---------- 指针交互（鼠标 / 触摸 / 笔统一走 Pointer Events） ----------
+  function setPointer(e) {
+    state.pointer.nx = e.clientX / state.cw;
+    state.pointer.ny = e.clientY / state.ch;
+    const M = minDim();
+    state.pointer.x = e.clientX / M;
+    state.pointer.y = e.clientY / M;
+  }
+  function nudge(steps) {
+    for (let i = 0; i < steps; i++) simulate(1 / 60);
+    draw();
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    state.pointer.active = true; state.pointer.down = true;
+    setPointer(e);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (!animating()) nudge(4);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!(e.pointerType === "mouse" || state.pointer.down)) return;
+    state.pointer.active = true;
+    setPointer(e);
+    if (!animating()) {
+      const now = performance.now();
+      if (now - state.pointer.lastNudge > 40) { state.pointer.lastNudge = now; nudge(2); }
+    }
+  });
+  function endPointer(e) {
+    state.pointer.down = false;
+    if (!e || e.pointerType !== "mouse") state.pointer.active = false;
+    try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.pointer.active = false; state.pointer.down = false; } });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "n" || e.key === "N") randomSeed();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  // ---------- 尺寸变化 / 页面隐藏时暂停 ----------
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resize();
+      const keep = state.time;
+      rebuildAll();
+      warmup(SHOT ? 150 : 40);
+      state.time = keep + (SHOT ? 150 / 60 : 40 / 60);
+      draw();
+      if (animating()) schedule(); else cancelLoop();
+    }, 110);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelLoop();
+    else { if (animating()) schedule(); }
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  const urlSeed = normalizeSeed(params.get("seed"));
+  state.seed = urlSeed || DEFAULT_SEED;
+  state.pal = state.seed % PALETTES.length;
+  seedInput.value = String(state.seed);
+  state.paused = reduceMotion && !SHOT;
+  restart();
+  syncPauseUi();
+  if (reduceMotion && !SHOT) { stat.textContent = "种子 " + state.seed + " · " + PALETTES[state.pal].name + " · 已按「减少动态效果」显示静帧"; toggleBtn.title = "系统开启了减少动态效果，已显示静帧；仍可移动指针或点继续"; }
+  if (!SHOT) syncUrl();
+})();
+</script>
+</body>
+</html>
