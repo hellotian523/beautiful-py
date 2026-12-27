@@ -2,589 +2,3071 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
   <title>Visual Art Gallery — 创意视觉与生成艺术展示馆</title>
+  <script>
+    // 在首次绘制前套用已保存的主题，避免闪烁；未保存时交给 CSS 的 prefers-color-scheme 跟随系统
+    (function () {
+      try {
+        var t = localStorage.getItem("vag.theme.v1");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) { /* 存储不可用时保持跟随系统 */ }
+    })();
+  </script>
   <style>
     :root {
-      --bg: #070913;
-      --card: rgba(17, 24, 39, 0.78);
-      --border: rgba(148, 163, 184, 0.16);
-      --accent: #38bdf8;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      color-scheme: dark;
+      --bg: #0b0f18;
+      --bg-glow: #16233d;
+      --surface: #121826;
+      --surface-2: #1a2233;
+      --line: rgba(160, 178, 215, 0.16);
+      --line-strong: rgba(160, 178, 215, 0.36);
+      --ink: #eef1f7;
+      --ink-2: #a9b3c7;
+      --ink-3: #808ba2;
+      --accent: #f0b84b;
+      --accent-ink: #1d1503;
+      --accent-soft: rgba(240, 184, 75, 0.14);
+      --focus: #8ab4ff;
+      --danger: #ff9b8c;
+      --shadow: 0 22px 54px rgba(0, 0, 0, 0.5);
+      --thumb-bg: #0d1320;
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        color-scheme: light;
+        --bg: #f1f3f7;
+        --bg-glow: #dbe5f8;
+        --surface: #ffffff;
+        --surface-2: #eaeef5;
+        --line: rgba(16, 24, 40, 0.12);
+        --line-strong: rgba(16, 24, 40, 0.3);
+        --ink: #121722;
+        --ink-2: #47536a;
+        --ink-3: #667188;
+        --accent: #1f4fd6;
+        --accent-ink: #ffffff;
+        --accent-soft: rgba(31, 79, 214, 0.1);
+        --focus: #1f4fd6;
+        --danger: #b42318;
+        --shadow: 0 20px 44px rgba(16, 24, 40, 0.16);
+        --thumb-bg: #dde3ee;
+      }
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f1f3f7;
+      --bg-glow: #dbe5f8;
+      --surface: #ffffff;
+      --surface-2: #eaeef5;
+      --line: rgba(16, 24, 40, 0.12);
+      --line-strong: rgba(16, 24, 40, 0.3);
+      --ink: #121722;
+      --ink-2: #47536a;
+      --ink-3: #667188;
+      --accent: #1f4fd6;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(31, 79, 214, 0.1);
+      --focus: #1f4fd6;
+      --danger: #b42318;
+      --shadow: 0 20px 44px rgba(16, 24, 40, 0.16);
+      --thumb-bg: #dde3ee;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-padding-top: 150px; }
     body {
-      background: radial-gradient(circle at 20% 0%, #172554 0%, var(--bg) 45%);
-      color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(1100px 460px at 12% -8%, var(--bg-glow), transparent 70%), var(--bg);
+      background-attachment: fixed;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
       line-height: 1.6;
       min-height: 100vh;
-      padding-bottom: 64px;
+      overflow-x: hidden;
+      padding-bottom: 72px;
+      -webkit-font-smoothing: antialiased;
     }
-    header { max-width: 1200px; margin: 0 auto; padding: 56px 24px 32px; text-align: center; }
-    .pill { display: inline-block; padding: 4px 14px; border-radius: 999px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.32); color: #7dd3fc; font-size: 13px; margin-bottom: 14px; }
-    h1 { font-size: clamp(28px, 4vw, 44px); letter-spacing: -0.02em; margin-bottom: 12px; }
-    header p { color: var(--muted); max-width: 680px; margin: 0 auto 24px; font-size: 15px; }
-    .filters { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
-    .filters button {
-      background: rgba(30, 41, 59, 0.7); color: var(--text); border: 1px solid var(--border);
-      padding: 8px 18px; border-radius: 999px; cursor: pointer; font-size: 14px; transition: all 0.2s;
+    html.modal-open, html.modal-open body { overflow: hidden; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 32px); }
+
+    /* ---------- 刊头 ---------- */
+    .masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 46px 0 26px; }
+    .kicker { font-size: 13px; letter-spacing: 0.14em; color: var(--accent); font-weight: 600; margin-bottom: 10px; }
+    .masthead h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(34px, 5.2vw, 62px); line-height: 1.02; letter-spacing: -0.015em; }
+    .masthead h1 em { font-style: italic; font-weight: 500; }
+    .lede { color: var(--ink-2); max-width: 62ch; margin-top: 14px; font-size: 15px; }
+    .lede code { font-family: var(--mono); font-size: 0.9em; background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+    .stats { display: flex; gap: clamp(18px, 3vw, 40px); flex-shrink: 0; padding-bottom: 6px; }
+    .stats div { text-align: right; }
+    .stats dt { font-size: 12px; color: var(--ink-3); }
+    .stats dd { font-family: var(--serif); font-size: clamp(26px, 3vw, 36px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+    @media (max-width: 820px) {
+      .masthead { flex-direction: column; align-items: flex-start; padding-top: 30px; gap: 16px; }
+      .stats { padding-bottom: 0; }
+      .stats div { text-align: left; }
     }
-    .filters button.active, .filters button:hover { background: var(--accent); color: #082f49; border-color: var(--accent); font-weight: 600; }
-    main { max-width: 1200px; margin: 24px auto 0; padding: 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 22px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, border-color 0.2s; }
-    .card:hover { transform: translateY(-4px); border-color: rgba(56, 189, 248, 0.45); }
-    .thumb { height: 200px; background: #0f172a; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-    .thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .thumb .placeholder { font-size: 46px; }
-    .tag { position: absolute; top: 12px; right: 12px; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border); color: #bae6fd; }
-    .body { padding: 18px 20px 20px; flex: 1; display: flex; flex-direction: column; }
-    .body h3 { font-size: 17px; margin-bottom: 6px; }
-    .body p { font-size: 13.5px; color: var(--muted); flex: 1; margin-bottom: 14px; }
-    .actions { display: flex; gap: 10px; align-items: center; }
-    .btn { display: inline-block; padding: 7px 14px; border-radius: 8px; font-size: 13px; text-decoration: none; font-weight: 600; cursor: pointer; border: none; }
-    .btn-primary { background: var(--accent); color: #082f49; }
-    .btn-ghost { background: rgba(51, 65, 85, 0.55); color: var(--text); font-family: monospace; font-size: 12px; padding: 7px 10px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
-    .modal { position: fixed; inset: 0; background: rgba(3, 7, 18, 0.85); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 100; padding: 24px; }
-    .modal.open { display: flex; }
-    .modal-box { width: min(1100px, 96vw); height: min(760px, 88vh); background: #000; border-radius: 16px; border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; }
-    .modal-bar { padding: 10px 16px; background: #0f172a; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
-    .modal-bar a { color: #7dd3fc; text-decoration: none; margin-right: 14px; font-size: 13px; }
-    .modal-bar button { background: #ef4444; color: #fff; border: none; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
-    iframe { flex: 1; border: none; width: 100%; background: #000; }
+
+    /* ---------- 工具条 ---------- */
+    .toolbar {
+      position: sticky; top: 0; z-index: 40;
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      backdrop-filter: blur(14px) saturate(1.2);
+      -webkit-backdrop-filter: blur(14px) saturate(1.2);
+      border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    }
+    .toolbar-inner { max-width: 1280px; margin: 0 auto; padding: 12px clamp(16px, 3vw, 32px) 10px; display: grid; gap: 10px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .search-wrap { position: relative; flex: 1 1 240px; min-width: 0; max-width: 360px; }
+    .search-wrap input {
+      width: 100%; height: 42px; padding: 0 14px 0 38px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .search-wrap input::placeholder { color: var(--ink-3); }
+    .search-wrap input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .search-wrap::before {
+      content: ""; position: absolute; left: 14px; top: 50%; width: 12px; height: 12px; margin-top: -8px;
+      border: 2px solid var(--ink-3); border-radius: 50%; pointer-events: none;
+    }
+    .search-wrap::after {
+      content: ""; position: absolute; left: 25px; top: 50%; width: 6px; height: 2px; margin-top: 5px;
+      background: var(--ink-3); transform: rotate(45deg); pointer-events: none;
+    }
+    .segmented { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-height: 42px; }
+    .segmented button {
+      border: 0; background: transparent; padding: 0 14px; min-height: 34px; border-radius: 9px; font-size: 13.5px;
+      color: var(--ink-2); white-space: nowrap; transition: background 0.15s, color 0.15s;
+    }
+    .segmented button:hover { color: var(--ink); }
+    .segmented button.active { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+    .sortbox { display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 6px 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--ink-3); font-size: 13px; }
+    .sortbox select { border: 0; background: transparent; color: var(--ink); height: 34px; padding: 0 6px; border-radius: 8px; font-size: 13.5px; cursor: pointer; }
+    .sortbox select option { background: var(--surface); color: var(--ink); }
+    .toggle {
+      height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
+      color: var(--ink-2); font-size: 13.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .toggle:hover { border-color: var(--line-strong); color: var(--ink); }
+    .toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 600; }
+    .toggle .count { font-variant-numeric: tabular-nums; color: var(--ink-3); font-size: 12px; }
+    .toggle[aria-pressed="true"] .count { color: var(--accent); }
+    .spacer { flex: 1 1 auto; }
+    .tagrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .tagrow-label { font-size: 12px; color: var(--ink-3); flex-shrink: 0; letter-spacing: 0.06em; }
+    .tagbar { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: thin; min-width: 0; flex: 1 1 auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+    .tagbar::-webkit-scrollbar { height: 6px; }
+    .tagbar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 99px; }
+    .chip {
+      flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+      background: transparent; color: var(--ink-2); font-size: 13px; white-space: nowrap; scroll-snap-align: start;
+      display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .chip .n { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+    .chip:hover { border-color: var(--line-strong); color: var(--ink); }
+    .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+    .chip[aria-pressed="true"] .n { color: inherit; opacity: 0.7; }
+    .chip.zero { opacity: 0.45; }
+    .clear {
+      flex-shrink: 0; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--accent);
+      background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+    .clear:hover { background: var(--accent-soft); }
+
+    /* ---------- 每日一作 / 随机一作 ---------- */
+    .daily {
+      display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 18px; align-items: stretch;
+      margin-top: 22px; padding: 14px; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px 18px 6px 18px;
+    }
+    .daily-media { position: relative; min-height: 158px; border-radius: 12px 12px 4px 4px; overflow: hidden; background: var(--thumb-bg); }
+    .daily-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+    .daily-media .placeholder { position: absolute; inset: 0; display: grid; place-items: center; font-size: 54px; }
+    .daily-media.noimg img { display: none; }
+    .daily-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 2px 6px 2px 0; }
+    .daily-body .kicker { margin: 0; font-size: 12px; }
+    .daily-body .kicker .daily-note { color: var(--ink-3); letter-spacing: 0; font-weight: 500; }
+    .daily-body h2 { font-family: var(--serif); font-size: clamp(22px, 2.4vw, 30px); line-height: 1.15; font-weight: 600; }
+    .daily-body h2 a { text-decoration: none; }
+    .daily-body h2 a:hover { color: var(--accent); }
+    .daily-body p.desc { color: var(--ink-2); font-size: 14px; max-width: 72ch; }
+    .daily-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+    .daily-actions .btn { height: 40px; }
+    .daily-actions .btn[hidden] { display: none; }
+    @media (max-width: 700px) {
+      .daily { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+      .daily-media { aspect-ratio: 16 / 9; min-height: 0; }
+    }
+
+    /* ---------- 结果行 ---------- */
+    .resultline { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 22px 0 14px; }
+    .resultline p { color: var(--ink-2); font-size: 14px; }
+    .resultline strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .hintkeys { color: var(--ink-3); font-size: 12.5px; }
+    kbd {
+      font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 5px;
+      border: 1px solid var(--line); border-bottom-width: 2px; background: var(--surface); color: var(--ink-2);
+    }
+
+    /* ---------- 卡片网格 ---------- */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(292px, 1fr)); gap: 22px 20px; align-items: start; }
+    .card {
+      position: relative; display: flex; flex-direction: column; background: var(--surface);
+      border: 1px solid var(--line); border-radius: 6px 6px 16px 6px; overflow: hidden; cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: var(--shadow); }
+    .card:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .card.located { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
+    .card.located::after {
+      content: "已定位"; position: absolute; left: 0; top: 0; z-index: 3; padding: 3px 10px 4px;
+      background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 700; border-radius: 0 0 8px 0;
+    }
+    .thumb { position: relative; aspect-ratio: 16 / 10; background: var(--thumb-bg); overflow: hidden; }
+    .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; display: block; }
+    .thumb .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 54px; z-index: 0; }
+    .thumb.noimg img { display: none; }
+    .no {
+      position: absolute; left: 10px; top: 10px; z-index: 2; padding: 2px 8px; border-radius: 6px;
+      background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--ink); font-family: var(--mono);
+      font-size: 11.5px; letter-spacing: 0.04em; backdrop-filter: blur(6px);
+    }
+    .star {
+      position: absolute; right: 8px; top: 8px; z-index: 3; width: 42px; height: 42px; border-radius: 50%;
+      border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--ink);
+      font-size: 19px; line-height: 1; display: grid; place-items: center; backdrop-filter: blur(6px);
+      transition: transform 0.15s, background 0.15s, color 0.15s;
+    }
+    .star:hover { transform: scale(1.06); border-color: var(--accent); }
+    .star[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--bg) 82%, transparent); }
+    .card-body { padding: 15px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+    .type-chip { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+    .type-chip.web { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+    .card-meta .cat { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .card h3 { font-size: 17px; line-height: 1.35; font-weight: 650; letter-spacing: -0.005em; }
+    .card .desc {
+      color: var(--ink-2); font-size: 13.5px; line-height: 1.6; flex: 1;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .card-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+    .mini-tag { font-size: 11.5px; padding: 1px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+    .card-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 14px;
+      border-radius: 10px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid transparent;
+      white-space: nowrap; transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .btn.primary { background: var(--accent); color: var(--accent-ink); }
+    .btn.primary:hover { filter: brightness(1.06); }
+    .btn.ghost { background: transparent; border-color: var(--line); color: var(--ink-2); }
+    .btn.ghost:hover { border-color: var(--line-strong); color: var(--ink); }
+    .btn.repo { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: transparent; }
+    .empty {
+      grid-column: 1 / -1; text-align: center; padding: 72px 20px; border: 1px dashed var(--line-strong); border-radius: 16px;
+      color: var(--ink-2); display: grid; gap: 14px; justify-items: center;
+    }
+    .empty .big { font-size: 34px; line-height: 1; }
+    .empty strong { color: var(--ink); font-size: 17px; }
+    .empty p { max-width: 46ch; font-size: 14px; }
+
+    /* ---------- 详情弹窗 ---------- */
+    .modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: clamp(10px, 2.4vw, 28px); background: rgba(4, 7, 14, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; transition: opacity 0.18s ease; }
+    .modal[hidden] { display: none; }
+    .modal.open { opacity: 1; }
+    .modal-box {
+      width: min(1120px, 100%); max-height: min(800px, calc(100dvh - 24px)); display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr); grid-template-rows: minmax(0, 1fr);
+      background: var(--surface); border: 1px solid var(--line-strong); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow);
+      transform: translateY(10px) scale(0.985); transition: transform 0.2s ease;
+    }
+    .modal.open .modal-box { transform: none; }
+    .modal-media { position: relative; background: var(--thumb-bg); width: 100%; min-height: 300px; aspect-ratio: 16 / 10; align-self: stretch; overflow: hidden; }
+    .modal-media img.poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+    .modal-media .placeholder { position: absolute; inset: 0; display: grid; place-items: center; font-size: 96px; }
+    .modal-media.noimg img.poster { display: none; }
+    .modal-media iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; z-index: 2; }
+    .modal-media.running img.poster, .modal-media.running .placeholder { visibility: hidden; }
+    .media-bar {
+      position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 3; display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .media-bar .btn { background: color-mix(in srgb, var(--bg) 78%, transparent); border-color: var(--line-strong); color: var(--ink); backdrop-filter: blur(8px); }
+    .media-bar .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .modal-info { padding: 22px 24px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
+    .modal-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-top .kicker { margin: 0; font-size: 12.5px; letter-spacing: 0.04em; color: var(--ink-3); font-weight: 500; }
+    .icon-btn { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--ink-2); font-size: 13.5px; flex-shrink: 0; }
+    .icon-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+    .modal-info h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.18; letter-spacing: -0.01em; }
+    .modal-info .desc { color: var(--ink-2); font-size: 14.5px; line-height: 1.75; }
+    .taglist { display: flex; flex-wrap: wrap; gap: 6px; }
+    .taglist .mini-tag { padding: 3px 10px; border-radius: 999px; }
+    /* 作品解读：介绍 / 技术原理 / 操作说明 / 学习要点 */
+    .modal-content { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; }
+    .modal-content[hidden] { display: none; }
+    .mc-block h3 {
+      display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em;
+      color: var(--accent); margin-bottom: 4px;
+    }
+    .mc-block h3::before { content: ""; width: 3px; height: 11px; border-radius: 2px; background: var(--accent); flex-shrink: 0; }
+    .mc-block p { color: var(--ink-2); font-size: 14px; line-height: 1.78; overflow-wrap: anywhere; }
+    .mc-block ul { list-style: none; display: grid; gap: 5px; }
+    .mc-block li { position: relative; padding-left: 16px; color: var(--ink-2); font-size: 14px; line-height: 1.68; overflow-wrap: anywhere; }
+    .mc-block li::before { content: "◆"; position: absolute; left: 0; top: 0; font-size: 9px; line-height: 2.35; color: var(--accent); }
+    .path-link { text-decoration: none; display: none; }
+    @media (max-width: 1100px) { .path-link { display: inline-flex; } }
+    .mast-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; }
+    .facts dt { color: var(--ink-3); white-space: nowrap; }
+    .facts dd { color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+    .facts dd a { color: var(--accent); text-decoration: none; }
+    .facts dd code, .cmdline code { font-family: var(--mono); font-size: 12.5px; }
+    .cmdline { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+    .cmdline[hidden], .btn[hidden] { display: none; }
+    .cmdline code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; color: var(--ink); }
+    .cmdline .icon-btn { height: 34px; }
+    .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+    .modal-actions .btn { height: 42px; flex: 1 1 130px; }
+    .modal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; color: var(--ink-3); }
+    .modal-nav .icon-btn { height: 38px; }
+    @media (max-width: 860px) {
+      .modal { padding: 0; place-items: stretch; }
+      .modal-box { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; border: 0; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); align-content: start; }
+      .modal-media { aspect-ratio: 16 / 10; min-height: 0; max-height: 46dvh; width: 100%; }
+      .modal-info { padding: 18px 18px 22px; }
+    }
+
+    /* ---------- 提示条 ---------- */
+    .toast {
+      position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translate(-50%, 16px); z-index: 200;
+      padding: 10px 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13.5px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; box-shadow: var(--shadow); max-width: calc(100vw - 32px); text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* ---------- 移动端 ---------- */
+    @media (max-width: 760px) {
+      /* 移动端：把工具条网格列锁在视口内，长按钮组改为自身横向滚动，避免把整页撑出横向滚动条 */
+      .toolbar-inner { padding-top: 10px; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+      .controls { gap: 8px; min-width: 0; }
+      .search-wrap { flex: 1 1 100%; max-width: none; min-width: 0; }
+      .segmented { order: 2; flex: 1 1 100%; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+      .segmented::-webkit-scrollbar { display: none; }
+      .segmented button { flex: 1 0 auto; min-height: 38px; padding: 0 10px; font-size: 13px; }
+      .sortbox { order: 3; flex: 1 1 130px; height: 44px; min-width: 0; }
+      .toggle { height: 44px; order: 4; padding: 0 12px; }
+      .tagrow { gap: 8px; }
+      .tagrow-label { display: none; }
+      .chip, .clear { height: 38px; padding: 0 14px; font-size: 13.5px; }
+      .grid { grid-template-columns: 1fr; gap: 18px; }
+      .hintkeys { display: none; }
+      .star { width: 44px; height: 44px; }
+      .card .btn { height: 42px; }
+      .icon-btn { height: 44px; min-width: 44px; }
+      html { scroll-padding-top: 190px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+      .card:hover { transform: none; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <span class="pill">Python Turtle · Tkinter Particles · HTML5 Canvas</span>
-    <h1>✨ Visual Art & Creative Coding Gallery</h1>
-    <p>精选与原创的高颜值视觉代码仓库：涵盖分形艺术树、3D 流光粒子、流体极光星云、跳动粒子爱心与烟花秀。Web 作品支持直接在浏览器或 GitHub Pages 在线交互预览，Python 作品可通过 <code>python run.py</code> 一键启动。</p>
-    <div class="filters">
-      <button class="active" data-filter="all">全部作品 (56)</button>
-      <button data-filter="web">🌐 Web 在线交互 (43)</button>
-      <button data-filter="python">🐍 Python 桌面动画 (13)</button>
-    </div>
-  </header>
-
-  <main id="grid"></main>
-
-  <div class="modal" id="modal">
-    <div class="modal-box">
-      <div class="modal-bar">
-        <span id="modalTitle">预览</span>
-        <div>
-          <a id="modalNewTab" href="#" target="_blank" rel="noopener">↗ 新窗口全屏打开</a>
-          <button id="modalClose">关闭</button>
-        </div>
+  <div class="wrap">
+    <header class="masthead">
+      <div>
+        <p class="kicker">创意视觉与生成艺术展馆</p>
+        <h1>Visual Art <em>Gallery</em></h1>
+        <p class="lede">收集原创的生成艺术、物理模拟与算法可视化。Web 作品直接在浏览器里运行，Python 作品用 <code>python run.py</code> 一键启动。点卡片看详情，点星标收藏喜欢的作品。</p>
+        <p class="mast-actions">
+          <a class="btn ghost" id="learnEntry" href="learn.html">🧭 按学习路径浏览 · 9 条主题路线</a>
+          <button class="btn ghost" id="randomBtn" type="button" title="从全部 81 件作品里随机挑一件打开">🎲 随机一作</button>
+        </p>
       </div>
-      <iframe id="modalFrame" src="about:blank"></iframe>
+      <dl class="stats" aria-label="收录统计">
+        <div><dt>Web 互动</dt><dd id="statWeb">–</dd></div>
+        <div><dt>Python 动画</dt><dd id="statPython">–</dd></div>
+        <div><dt>已收藏</dt><dd id="statFav">0</dd></div>
+      </dl>
+    </header>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <div class="toolbar-inner">
+      <div class="controls">
+        <div class="search-wrap">
+          <input id="search" type="search" placeholder="搜索名称、标签或描述（按 / 聚焦）" aria-label="搜索作品" autocomplete="off" />
+        </div>
+        <div class="segmented" role="group" aria-label="按类型筛选">
+          <button class="active" data-filter="all" aria-pressed="true">全部作品 (81)</button>
+          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (62)</button>
+          <button data-filter="python" aria-pressed="false">🐍 Python 桌面动画 (19)</button>
+        </div>
+        <label class="sortbox"><span>排序</span><select id="sort" aria-label="排序方式"></select></label>
+        <button id="favOnly" class="toggle" type="button" aria-pressed="false">★ 只看收藏 <span class="count" id="favCount">0</span></button>
+        <span class="spacer"></span>
+        <a id="learnLink" class="toggle path-link" href="learn.html" title="按主题路线学习全部作品">🧭 学习路径</a>
+        <button id="themeBtn" class="toggle" type="button" title="切换主题（跟随系统 / 浅色 / 深色）">◐ 跟随系统</button>
+      </div>
+      <div class="tagrow">
+        <span class="tagrow-label">标签</span>
+        <div class="tagbar" id="tagbar" role="group" aria-label="按标签筛选"></div>
+        <button id="clearAll" class="clear" type="button" hidden>清空筛选</button>
+      </div>
     </div>
   </div>
 
+  <div class="wrap">
+    <section class="daily" id="daily" aria-label="每日一作">
+      <div class="daily-media" id="dailyMedia">
+        <div class="placeholder" id="dailyPlaceholder" aria-hidden="true">✨</div>
+        <img id="dailyImg" alt="" />
+      </div>
+      <div class="daily-body">
+        <p class="kicker">每日一作 · <span id="dailyDate"></span> <span class="daily-note">（同一天始终是同一件）</span></p>
+        <h2><a href="#" id="dailyTitle"></a></h2>
+        <p class="desc" id="dailyDesc"></p>
+        <div class="daily-actions">
+          <button class="btn primary" id="dailyOpen" type="button">查看详情</button>
+          <a class="btn ghost" id="dailyGo" href="#" target="_blank" rel="noopener">↗ 直接打开</a>
+          <button class="btn ghost" id="dailyRandom" type="button">🎲 换一件随机的</button>
+        </div>
+      </div>
+    </section>
+    <div class="resultline">
+      <p id="resultCount" aria-live="polite">正在整理展品…</p>
+      <p class="hintkeys"><kbd>/</kbd> 搜索 · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 在卡片间移动 · <kbd>Enter</kbd> 打开 · <kbd>Esc</kbd> 关闭 / 清空</p>
+    </div>
+    <main id="grid" class="grid" aria-label="作品列表"></main>
+  </div>
+
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+    <div class="modal-box" id="modalBox">
+      <div class="modal-media" id="modalMedia">
+        <div class="placeholder" id="modalPlaceholder" aria-hidden="true">✨</div>
+        <img class="poster" id="modalImg" alt="" />
+        <iframe id="modalFrame" title="作品在线预览" hidden></iframe>
+        <div class="media-bar">
+          <button class="btn primary" id="modalRun" type="button">▶ 在线运行</button>
+          <a class="btn" id="modalNewTab" href="#" target="_blank" rel="noopener">↗ 全屏打开</a>
+        </div>
+      </div>
+      <div class="modal-info">
+        <div class="modal-top">
+          <span class="kicker" id="modalKicker"></span>
+          <button class="icon-btn" id="modalClose" type="button" aria-label="关闭详情">✕ 关闭</button>
+        </div>
+        <h2 id="modalTitle"></h2>
+        <p class="desc" id="modalDesc"></p>
+        <div class="taglist" id="modalTags"></div>
+        <section class="modal-content" id="modalContent" aria-label="作品解读">
+          <div class="mc-block" id="mcIntroBlock">
+            <h3>介绍</h3>
+            <p id="modalIntro"></p>
+          </div>
+          <div class="mc-block" id="mcPrincipleBlock">
+            <h3>技术原理</h3>
+            <p id="modalPrinciple"></p>
+          </div>
+          <div class="mc-block" id="mcHowtoBlock">
+            <h3>操作说明</h3>
+            <p id="modalHowto"></p>
+          </div>
+          <div class="mc-block" id="mcLearnBlock">
+            <h3>学习要点</h3>
+            <ul id="modalLearn"></ul>
+          </div>
+        </section>
+        <dl class="facts" id="modalFacts"></dl>
+        <div class="cmdline" id="modalCmdRow" hidden>
+          <code id="modalCmd"></code>
+          <button class="icon-btn" id="modalCopyCmd" type="button">复制命令</button>
+        </div>
+        <div class="modal-actions">
+          <button class="btn primary" id="modalFav" type="button">☆ 收藏</button>
+          <button class="btn ghost" id="modalCopy" type="button" title="复制带 ?work=作品id 与 #作品id 的分享链接">复制分享链接</button>
+          <button class="btn ghost" id="modalExport" type="button" title="把当前画面导出为 PNG 图片">⬇ 导出 PNG</button>
+        </div>
+        <div class="modal-nav">
+          <button class="icon-btn" id="modalPrev" type="button">← 上一件</button>
+          <span id="modalPos"></span>
+          <button class="icon-btn" id="modalNext" type="button">下一件 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/gallery-core.js"></script>
   <script>
     const ITEMS = [
       {
+            "id": "gilded_dunes",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "生成艺术"
+            ],
             "title": "流金沙丘",
             "desc": "原创零依赖暮色沙丘，层叠金色脊线与流动光点随风起伏，支持暂停与减弱动态偏好。",
             "url": "web/gilded-dunes/index.html",
-            "icon": "🏜️"
+            "img": "assets/previews/gilded_dunes.jpg",
+            "icon": "🏜️",
+            "intro": "暮色中的沙丘由 43 条金色山脊前后叠成，越远的脊线越暗；每层还有 4 个逆光光点沿着沙脊缓缓滑行，像落日下被风推着走的沙粒。",
+            "principle": "每层沙丘用一个高度函数在横向取 181 个采样点连成曲线，再用与夜色相同的填充色把曲线以下涂实，借前景遮挡后景；光点按各自的速度做横向循环，位置直接取当前层的同一高度函数，所以始终贴着沙脊走。",
+            "howto": "打开页面即可自动播放。点击画面右上角的「暂停动画」可定格，再点「继续动画」恢复；系统开启「减弱动态效果」时默认暂停，需要手动点击才开始。",
+            "learn": [
+                  "用前后遮挡把一维曲线变成层叠山峦",
+                  "让光点复用高度函数，自然贴合地形",
+                  "控制远近层次的颜色与亮度衰减"
+            ]
       },
       {
+            "id": "spiral_nebula",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "星空",
+                  "粒子"
+            ],
             "title": "螺旋星云",
             "desc": "原创零依赖金蓝粒子旋臂星云，星尘环绕明亮核心流转，支持暂停与减弱动态偏好。",
             "url": "web/spiral-nebula/index.html",
-            "icon": "🌌"
+            "img": "assets/previews/spiral_nebula.jpg",
+            "icon": "🌌",
+            "intro": "两条金蓝相间的旋臂由 2800 颗星尘组成，旋臂从炽亮的金色核心向外卷开，粒子一边绕核旋转一边明暗闪烁，像一座缓慢转动的旋涡星系。",
+            "principle": "粒子按序号分成四组，分别放到四条旋臂上；半径取 sqrt 让星尘均匀铺满圆盘而不是挤在中心，角度由旋臂编号、半径和噪声项叠加，再随时间整体旋转。绘制时使用 screen 混合，金蓝光点叠加处会自然变亮，核心由径向渐变补光。",
+            "howto": "打开页面自动播放。点击画面右上角「暂停动画」定格星云，再点「继续动画」恢复；如果系统开启了减弱动态效果，页面会先停在初始画面。",
+            "learn": [
+                  "用 sqrt(r) 让随机粒子在圆盘上均匀分布",
+                  "旋臂角 = 基准角 + 半径相关项 + 时间项",
+                  "screen 叠加混合制造星云辉光"
+            ]
       },
       {
+            "id": "gyroscope_sphere",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "3D"
+            ],
             "title": "陀螺天球",
             "desc": "原创零依赖金蓝经纬线框天球，透视旋转呈现机械陀螺结构，支持暂停与减弱动态偏好。",
             "url": "web/gyroscope-sphere/index.html",
-            "icon": "🌐"
+            "img": "assets/previews/gyroscope_sphere.jpg",
+            "icon": "🌐",
+            "intro": "一个由金蓝经纬圆环组成的天球绕竖直轴缓慢旋转，28 道倾角均匀递增的圆环在透视下互相穿插，每四道有一道金环，整体像一台悬浮的机械陀螺仪。",
+            "principle": "每一圈都是球面上的大圆：先按倾角参数化出三维坐标，再绕轴旋转，随后做固定的俯仰倾斜；最后用 900/(1100−depth) 的透视除法投影到平面，并让线条透明度与深度一同变化。绘制顺序不排序，靠 screen 混合把交叉处叠亮。",
+            "howto": "打开页面即可看天球旋转；点击右上角「暂停动画」/「继续动画」控制播放；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "球面大圆可以用两个角度参数化",
+                  "绕轴旋转后再做俯仰变换即可改变视角",
+                  "1/(c−z) 是透视投影的核心"
+            ]
       },
       {
+            "id": "fiber_jelly",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "粒子"
+            ],
             "title": "光纤水母",
             "desc": "原创零依赖深海光纤水母，透明伞盖与蓝紫触须随时间舒展，支持暂停。",
             "url": "web/fiber-jelly/index.html",
-            "icon": "🪼"
+            "img": "assets/previews/fiber_jelly.jpg",
+            "icon": "🪼",
+            "intro": "一只由发光细线织成的深海光纤水母悬在暗色背景里，半透明伞盖有节律地收缩，65 根蓝紫色触须随水流拖曳，伞盖边缘还有 42 条弧线勾出轮廓。",
+            "principle": "整体脉动由一个 1.7 弧度/秒的正弦因子控制，伞盖宽度随它缩放。每根触须用 u 从 -1 到 1 的 65 条纵向曲线表示，沿深度收窄并叠加行波；伞盖由 42 条半椭圆弧组成，高度逐条递减并在纵向加正弦扰动，最后用 screen 模式叠出通透感。",
+            "howto": "打开页面即可观看水母舒展；点击画面右上角「暂停动画」/「继续动画」控制播放。若系统偏好减弱动态效果，动画默认暂停。",
+            "learn": [
+                  "用参数化曲线族画柔软的半透明形体",
+                  "让所有触须共享同一个脉动因子，动作才同步",
+                  "纵向行波是触须漂浮感的关键"
+            ]
       },
       {
+            "id": "diffraction_crown",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "光学",
+                  "几何"
+            ],
             "title": "衍射光冠",
             "desc": "原创零依赖光谱细环干涉花冠，支持暂停与减弱动态偏好。",
             "url": "web/diffraction-crown/index.html",
-            "icon": "💎"
+            "img": "assets/previews/diffraction_crown.jpg",
+            "icon": "💎",
+            "intro": "一顶由 100 圈光谱细环叠成的光冠在画面中央缓缓呼吸，每一圈都被七重与三重波纹扭曲成花瓣轮廓，色相沿圈层从红到紫铺满一整圈光谱。",
+            "principle": "每条闭合曲线的半径等于基础半径加上两个正弦调制项：七倍角项制造花冠的七重对称，三倍角项带来缓慢的偏心起伏，两者都带时间相位。色相由圈号乘 3.6 再加时间偏移得到，因此颜色会沿径向和切线同时流动。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」可定格当前花冠形态，再点继续。系统开启减弱动态效果时默认静止。",
+            "learn": [
+                  "在极坐标半径上叠加不同倍角的周期项",
+                  "圈层索引直接映射色相，得到连续光谱",
+                  "用时间相位让静态花纹缓慢变形"
+            ]
       },
       {
+            "id": "raster_ocean",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "复古"
+            ],
             "title": "光栅海面",
             "desc": "青蓝与玫红的透视网格随海浪起伏，远方的落日悬在深紫色地平线上。",
             "url": "web/raster-ocean/index.html",
-            "icon": "🌊"
+            "img": "assets/previews/raster_ocean.jpg",
+            "icon": "🌊",
+            "intro": "一轮金粉渐变落日悬在深紫海平线上，被几条横向暗纹切成复古合成波风格；前景是由 85 条青蓝与玫红透视线构成的海面，网格随两组波浪上下起伏。",
+            "principle": "海面是参数平面 x∈[-36,36]、z∈[0,42] 的网格，每个点先由两个正弦项算高度，再按透视除法投影到屏幕，远处的网格自动收窄变密；横向线按深度改变色相并向远处淡出，纵向线统一用半透明青色，从而形成纵深感。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」定格海浪，再点恢复。开启减弱动态效果的系统会先显示静止画面。",
+            "learn": [
+                  "把平面网格分行、列两次描线即可得到透视海面",
+                  "透视投影里 1/depth 让远处网格自然收拢",
+                  "复古感来自低饱和紫底与青粉霓虹对比"
+            ]
       },
       {
+            "id": "star_exposure",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "星空",
+                  "生成艺术"
+            ],
             "title": "星轨长曝",
             "desc": "倾斜的金蓝星轨绕北天旋转，细碎星光留下长曝光弧线。",
             "url": "web/star-exposure/index.html",
-            "icon": "🌠"
+            "img": "assets/previews/star_exposure.jpg",
+            "icon": "🌠",
+            "intro": "240 颗星围绕倾斜的北天极拉出金蓝相间的同心圆弧，像一张长时间曝光的星空照片；每段圆弧的末端都留着一颗明亮的星点，整片星轨缓慢绕天极转动。",
+            "principle": "每颗星的半径由序号乘黄金比例后取小数再开方得到，让星轨在各半径上疏密均衡；起始角来自哈希式伪随机数，扫过的弧长由序号决定。绘制前先旋转画布并压扁纵轴模拟倾斜天球，再逐颗画圆弧和端点。",
+            "howto": "打开页面即可看星轨转动；点击右上角「暂停动画」/「继续动画」控制播放；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "用黄金比例序列打散半径分布",
+                  "先变换画布坐标系，再画规则圆弧",
+                  "弧段末端加亮点能强调运动方向"
+            ]
       },
       {
+            "id": "soap_constellation",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "光学"
+            ],
             "title": "虹彩泡群",
             "desc": "大小不同的肥皂泡轻轻浮动，边缘随光线转出不同色彩。",
             "url": "web/soap-constellation/index.html",
-            "icon": "🫧"
+            "img": "assets/previews/soap_constellation.jpg",
+            "icon": "🫧",
+            "intro": "一组大小不一的肥皂泡在暗色背景上轻轻漂移，每个泡泡的薄膜边缘都绕着一圈缓慢旋转的彩虹色，左上角还留有一段白色高光弧。",
+            "principle": "泡泡的位置由各自中心叠加两个不同频率的正弦摆动；边缘使用 createConicGradient 锥形渐变并让起始角逐帧旋转，模拟薄膜干涉随视角变化的色彩；内部再叠一层偏心径向渐变压暗中心、提亮边缘，最后补一道固定角度的高光弧。",
+            "howto": "打开页面即可观看泡泡浮动；点击画面右上角按钮可暂停或继续；系统开启减弱动态效果时动画默认静止。",
+            "learn": [
+                  "锥形渐变沿圆周铺色，适合表现薄膜彩虹",
+                  "径向渐变偏移圆心可以做出透明球体质感",
+                  "少量高光弧比整圈描边更像真实泡泡"
+            ]
       },
       {
+            "id": "paper_wind",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "生成艺术"
+            ],
             "title": "折纸风阵",
             "desc": "一排排双色纸片向风倾斜，折面随波依次翻转。",
             "url": "web/paper-wind/index.html",
-            "icon": "🪁"
+            "img": "assets/previews/paper_wind.jpg",
+            "icon": "🪁",
+            "intro": "80 张双色折纸排成八行十列，每张纸由暖橙与青绿两个三角折面组成；一阵正弦风从左上扫到右下，纸片依次倾斜，折痕两边的面交替翻亮翻暗。",
+            "principle": "每张纸的折叠量由列号、行号和时间的正弦函数给出，折痕顶点随它左右偏移，两个底角则分别向上、向下错开。同一张纸的两半用互补色相和随折叠量变化的明度着色，中央再画一条浅色折痕线，于是静态三角形看起来像在翻折。",
+            "howto": "打开页面自动播放风阵；点击右上角「暂停动画」可定格某一阵风，再点继续；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "用相位差让同一种运动依次扫过网格",
+                  "两半纸面用互补色与反相明度模拟翻面",
+                  "静态三角形加一条折痕线就有折纸感"
+            ]
       },
       {
+            "id": "hilbert_light",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "分形",
+                  "数学"
+            ],
             "title": "希尔伯特光径",
             "desc": "一束光沿曲折的希尔伯特曲线行进，依次经过方格中的每个位置。",
             "url": "web/hilbert-light/index.html",
-            "icon": "➰"
+            "img": "assets/previews/hilbert_light.jpg",
+            "icon": "➰",
+            "intro": "一束紫蓝色光点沿五阶希尔伯特曲线在 32×32 的方格中穿行，依次经过每个格子；光点身后拖着一段由紫到金、由细到粗的渐亮尾迹，背景保留整条暗色曲线作为路径提示。",
+            "principle": "先用递归把四份低一阶的曲线分别旋转、平移、镜像后拼成高一阶曲线，五阶共得到 1024 个点。光点头部位置随时间的平方根增长在路径上循环，每帧只重画头部身后 165 段，按距离衰减计算亮度、线宽与色相。",
+            "howto": "打开页面即可看光点沿曲线行进；点击右上角「暂停动画」定格，再点继续；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "希尔伯特曲线递归的四种变换：交换、上移、右上平移、镜像",
+                  "空间填充曲线让一维路径遍历二维网格",
+                  "只重画尾迹窗口可以保持流畅"
+            ]
       },
       {
+            "id": "night_train",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "生成艺术"
+            ],
             "title": "雨夜列车",
             "desc": "湿润车窗前雨痕下落，远处楼灯与近处立柱以不同速度掠过。",
             "url": "web/night-train/index.html",
-            "icon": "🚆"
+            "img": "assets/previews/night_train.jpg",
+            "icon": "🚆",
+            "intro": "雨夜车窗前，170 道斜雨痕不断滑落；远处 24 栋楼房的明灭窗灯以较慢速度后退，近处四根黑色立柱快速掠过，窗外是深蓝到暗紫的城市天际线。",
+            "principle": "三层景物用不同速度制造视差：楼群每帧左移约 39 像素并循环接回，立柱约 168 像素；楼窗灯按行列坐标的固定哈希决定亮灭，并在下方画出半透明倒影。雨滴用 170 组预设的横坐标、起始高度与长度做下落循环，最后用粗圆角矩形压在四周模拟车窗框。",
+            "howto": "打开页面即可看雨夜行进画面；点击右上角「暂停动画」定格，再点「继续动画」；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "视差三层：远景慢、近景快，纵深立刻出现",
+                  "用哈希决定窗灯亮灭，画面稳定不闪烁",
+                  "倒影与车窗框把普通几何变成场景"
+            ]
       },
       {
+            "id": "contour_island",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "数学"
+            ],
             "title": "等高线岛屿",
             "desc": "青绿色等高线围成海岛，琥珀色光带缓缓扫过地形。",
             "url": "web/contour-island/index.html",
-            "icon": "🗺️"
+            "img": "assets/previews/contour_island.jpg",
+            "icon": "🗺️",
+            "intro": "39 圈青绿色等高线围出一座略扁的海岛，岛形由三重不同频率的角向波塑造；一束琥珀色亮带沿半径向外扫过，所到之处等高线由青转金。",
+            "principle": "每一圈都是闭合的极坐标曲线，半径为基础值加上 sin(3θ)、cos(5θ)、sin(11θ) 三项扰动，纵向再乘 0.87 压扁。亮度由 cos(圈号×0.23 - 时间×1.6) 的七次方得到，只在波峰附近提亮，因此亮带边缘很锐利；每五圈加粗一次强调主等高线。",
+            "howto": "打开页面自动播放；点击右上角按钮可暂停或继续；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "在同一个极坐标轮廓上叠加不同角频率的扰动",
+                  "高次幂可以把余弦波变成窄亮带",
+                  "等高线的疏密与粗细可以表现坡度"
+            ]
       },
       {
+            "id": "eclipse_transit",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "星空",
+                  "光学"
+            ],
             "title": "日食掠影",
             "desc": "月面缓缓掠过日轮，纤细的日冕和弧形日面随遮挡显现。",
             "url": "web/eclipse-transit/index.html",
-            "icon": "🌘"
+            "img": "assets/previews/eclipse_transit.jpg",
+            "icon": "🌘",
+            "intro": "黑色月面从右向左缓缓掠过金色日轮，日面被遮住后只剩一道弧光和向外放射的 290 条纤细日冕光丝，背景中 100 颗星星保持不动。",
+            "principle": "先画带径向渐变的太阳圆盘，再在其上叠一个略大的深色月面圆；月心横坐标按 286·sin(0.24t−0.6) 往复运动。日冕光丝全部从半径 184 处出发，用二次曲线弯向半径加上随机伸展长度的外端，透明度带正弦变化；光丝使用 lighter 混合叠在日面上。",
+            "howto": "打开页面即可观看月面凌日；点击右上角「暂停动画」定格某一遮挡阶段，再点继续。系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "用两个圆的相对位移演示日食与月食",
+                  "同一起点的二次曲线族可以做日冕",
+                  "先画光、再画遮挡体，层次才干净"
+            ]
       },
       {
+            "id": "truchet_tides",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "生成艺术"
+            ],
             "title": "潮线拼砖",
             "desc": "黑金方砖铺满弧线，流动高光穿过一段段相接的圆弧。",
             "url": "web/truchet-tides/index.html",
-            "icon": "🧩"
+            "img": "assets/previews/truchet_tides.jpg",
+            "icon": "🧩",
+            "intro": "10×10 块黑色方砖铺满金线，每块砖里只有两段四分之一圆弧，却在相邻处不断接成蜿蜒的长曲线；一道暖金色高光沿对角线扫过，圆弧随亮度由暗金变为亮黄。",
+            "principle": "每块砖由伪随机阈值决定是否翻转，翻转后两段圆弧的对角线方向互换，相邻圆弧端点始终落在格子角上，于是曲线自动连成连续路径。高光按 (x+y) 与时间算余弦再取三次方，逐砖改变粗细两层金色描边。",
+            "howto": "打开页面自动播放；点击右上角按钮暂停或继续；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "Truchet 铺砖用少量局部规则生成全局连续曲线",
+                  "每块砖随机翻转方向即可产生无穷图案",
+                  "把空间位置写成相位，就能做出扫光"
+            ]
       },
       {
+            "id": "chladni_sand",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "物理",
+                  "波动",
+                  "粒子"
+            ],
             "title": "共振砂纹",
             "desc": "沙粒在几种驻波结点图案之间缓缓迁移，重排成对称纹路。",
             "url": "web/chladni-sand/index.html",
-            "icon": "⌛"
+            "img": "assets/previews/chladni_sand.jpg",
+            "icon": "⌛",
+            "intro": "1900 粒沙在方形共振板上缓缓迁移，聚成三组对称的克拉尼图形，每 5 秒在 (3,5)、(4,7)、(5,6) 三种振动模式之间平滑过渡，沙粒总落在振幅接近零的节线上。",
+            "principle": "矩形薄板的驻波振幅取 cos(mx)cos(ny)−cos(nx)cos(my)，x、y 是归一化到 0 到 π 的板面坐标。对每组模式在 151×151 的采样网格上筛出 |振幅|<0.038 的节线点，再从中均匀挑出 1900 个位置作为沙粒目标；每 5 秒切换模式时，用 smoothstep 把每粒沙从旧模式第 i 个节线点插值到新模式的第 i 个点。",
+            "howto": "打开页面即可看沙粒成纹；点击右上角「暂停动画」定格当前纹路，再点继续。系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "克拉尼图形就是薄板振动时振幅为零的节线",
+                  "驻波模态可以用两个余弦的乘积之差描述",
+                  "对目标位置做 smoothstep 插值，沙粒迁移就自然了"
+            ]
       },
       {
+            "id": "mobius_ribbon",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "3D"
+            ],
             "title": "莫比乌斯织带",
             "desc": "一条半扭转的彩带在空间里翻转，条纹沿单侧曲面流动。",
             "url": "web/mobius-ribbon/index.html",
-            "icon": "🎗️"
+            "img": "assets/previews/mobius_ribbon.jpg",
+            "icon": "🎗️",
+            "intro": "一条只有一面的莫比乌斯彩带在空间里翻转，带面由 144 块小四边形拼成，半扭转让它没有正反之分；蓝紫到金色的宽条纹沿单一表面循环流动，亮带每转一圈扫过 12 次。",
+            "principle": "彩带中心线是绕一圈的圆，在走完一整圈时让带子的法向只翻转半周，形成半扭转。带面按角度切成 144 段，每段四个角做三维投影，按平均深度从远到近排序后再填充，解决彩带自身遮挡；颜色由角度与时间的正弦决定，亮度再随深度微调。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」定格，再点继续；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "莫比乌斯带的关键是绕一圈后法向只翻半周",
+                  "曲面用四边形条带近似，按深度排序再画",
+                  "让色相沿带子参数循环，就能看到“单面”流动"
+            ]
       },
       {
+            "id": "voronoi_glass",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "生成艺术"
+            ],
             "title": "流光玻璃",
             "desc": "不规则玻璃片拼成彩窗，亮色缓慢掠过每块玻璃。",
             "url": "web/voronoi-glass/index.html",
-            "icon": "🟪"
+            "img": "assets/previews/voronoi_glass.jpg",
+            "icon": "🟪",
+            "intro": "圆角窗框里镶着十几块不规则彩色玻璃，每块玻璃对应一个种子点，边缘由相邻种子的垂直平分线切出；紫、青、粉、橙与金色玻璃上有缓慢移动的亮斑。",
+            "principle": "先为每个种子点生成一个略大于窗框的矩形，再拿其他种子点逐个做半平面裁剪，只保留离当前种子更近的部分，得到 Voronoi 多边形。每块玻璃用对应色相画斜向线性渐变，明度随种子坐标与时间的余弦变化，最后统一裁剪到圆角窗框内并压上深色铅条描边。",
+            "howto": "打开页面自动看彩窗流光；点击右上角「暂停动画」定格，再点继续；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "Voronoi 单元就是到最近种子点的区域",
+                  "逐个半平面裁剪多边形是直白的 Voronoi 构造法",
+                  "统一 clip 圆角路径，让碎玻璃拼成一扇窗"
+            ]
       },
       {
+            "id": "aurora_curtain",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "光学"
+            ],
             "title": "极光帷幕",
             "desc": "青绿与紫色的极光在星空下舒卷，层叠光丝组成流动的天幕。",
             "url": "web/aurora-curtain/index.html",
-            "icon": "🌌"
+            "img": "assets/previews/aurora_curtain.jpg",
+            "icon": "🌌",
+            "intro": "五层青绿到紫色的极光在 120 颗星星下缓缓卷动，每层由 230 根竖直光丝排成，光丝底端沿着两条不同频率的驻波起伏，上端高度也随位置变化，叠起来像被风掀动的发光帷幕。",
+            "principle": "每根光丝是一个窄的线性渐变矩形，从透明到较亮的极光色再回到透明，宽度只有 3 像素；底端 y 由两个正弦项相加，决定帷幕的波浪轮廓，顶端高度则由另一个正弦项控制。五层使用不同的色相偏移与相位，全部以 lighter 模式叠加，因此重叠处更亮；背景先铺深色底再点缀固定位置的星星。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」/「继续动画」切换；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "用大量窄矩形渐变叠成光幕，比整块渐变更有丝线感",
+                  "给不同层加相位差，波浪就会一层追着一层",
+                  "lighter 混合让不同颜色的光丝叠加出更亮的极光"
+            ]
       },
       {
+            "id": "lightning_delta",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "分形",
+                  "生成艺术"
+            ],
             "title": "闪电三角洲",
             "desc": "蓝紫色电流沿分形树枝由中心向外传播，像夜色中亮起的河流三角洲。",
             "url": "web/lightning-delta/index.html",
-            "icon": "⚡"
+            "img": "assets/previews/lightning_delta.jpg",
+            "icon": "⚡",
+            "intro": "蓝紫色电流从画面中心沿一棵分形闪电树向外传播，主干到末端逐级变细变亮，像夜色中被点亮的河流三角洲；每一级分支只有一道亮脉冲经过。",
+            "principle": "先生成一张分层的树状折线：每条枝从起点向外延伸，并在末端按递减长度和随机偏角分出两到三条子枝，共记录若干层。每帧只让一个高斯型脉冲沿层级前进，脉冲所在层的枝段线宽与亮度达到峰值，色相随层级从青蓝推向紫蓝，并用 lighter 叠加出光晕。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」/「继续动画」切换；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "分形树用“末端再分叉”的递归就能生成",
+                  "让亮度只依赖层级，电流就会沿树向外跑",
+                  "线宽随层级变细，可以强化远近与主干感"
+            ]
       },
       {
+            "id": "prism_terraces",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "3D",
+                  "几何"
+            ],
             "title": "棱晶阶原",
             "desc": "等轴测晶柱组成悬浮岛屿，脉冲由中心推向边缘，折出粉紫和冰蓝色阶。",
             "url": "web/prism-terraces/index.html",
-            "icon": "🔶"
+            "img": "assets/previews/prism_terraces.jpg",
+            "icon": "🔶",
+            "intro": "一片由等轴测晶柱拼成的悬浮六边形岛屿，每根晶柱的高度由到中心的距离决定，一道圆形脉冲从中心向外扩散，把柱顶依次照成粉紫与冰蓝。",
+            "principle": "格子坐标经过圆域裁剪后，用等轴测投影 x−y 与 x+y 把地面方格变成菱形。每根柱的脉冲值由 cos(1.15×距离 − 2×时间) 决定，柱高在 16 到约 134 像素间变化，色相从冰蓝 200 到粉紫 305 随脉冲偏移；每根柱子只画顶面和左右两个侧面，用明暗不同的同色相区分受光。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」/「继续动画」；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "等轴测投影把 (x,y) 映射成菱形网格",
+                  "用一个只依赖距离的余弦波做径向脉冲",
+                  "同一色相三种明度即可画出立体晶柱"
+            ]
       },
       {
+            "id": "golden_bloom",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "数学",
+                  "自然"
+            ],
             "title": "金角花盘",
             "desc": "金角排列的种子由内向外发光，织出向日葵般的双向螺旋。",
             "url": "web/golden-bloom/index.html",
-            "icon": "🌻"
+            "img": "assets/previews/golden_bloom.jpg",
+            "icon": "🌻",
+            "intro": "820 颗种子从中心向外排成花盘，按黄金角 137.5° 逐颗错开，织出向日葵般的顺、逆时针双向螺旋；一圈亮光由内向外扫过，种子随亮度变大并偏黄。",
+            "principle": "第 i 颗种子的半径取 12.6·√i，角度取 i 乘以 π(3−√5)，前者保证面积均匀，后者是黄金角，使相邻种子互不排成直线。亮度由半径与时间的余弦取五次方，只在波峰附近提亮；椭圆长轴沿切向旋转，越亮越长，最后色相沿序号从暖橙渐变到青绿。",
+            "howto": "打开页面自动播放；点击右上角「暂停动画」/「继续动画」；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "向日葵叶序 = 半径按 √i + 角度按黄金角",
+                  "高次幂余弦能造出窄而亮的径向脉冲",
+                  "颜色与大小同时随脉冲变化，画面才有层次"
+            ]
       },
       {
+            "id": "torus_knot",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "3D",
+                  "粒子"
+            ],
             "title": "环面流光",
             "desc": "青金粒子沿三绕两回的三维环面纽结追逐，随空间旋转展现交错结构；零依赖，支持暂停与减少动态效果偏好。",
             "url": "web/torus-knot/index.html",
-            "icon": "🪢"
+            "img": "assets/previews/torus_knot.jpg",
+            "icon": "🪢",
+            "intro": "720 颗青金色粒子沿一条三绕两回的环面纽结追逐，粒子本身也绕成扭转的螺旋；整个结在三维空间里缓慢翻滚，青蓝到金色的光点拖出细密亮线。",
+            "principle": "纽结曲线取 p=2、q=3 的环面纽结参数式：先在半径 210+75cos(3t) 的圆上按 2t 绕转，再让 z 随 sin(3t) 起伏。粒子后先绕竖轴旋转、再做俯仰，并用 850/(1100+depth) 透视投影；每颗粒子还带一个十二倍频的脉冲因子控制大小与亮度，全部粒子按深度排序后用 lighter 叠画。",
+            "howto": "打开页面自动播放；点右上角「暂停」/「继续」切换；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "(2,3) 环面纽结绕大圈 2 次、绕小圈 3 次",
+                  "粒子在曲线上再叠加高频脉冲，形成螺旋感",
+                  "按深度排序 + 透视缩放，粒子前后关系才正确"
+            ]
       },
       {
+            "id": "rose_chords",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "数学",
+                  "几何"
+            ],
             "title": "玫瑰弦窗",
             "desc": "七瓣极坐标边界上的彩色弦线交织成旋转花窗；零依赖，支持暂停与减少动态效果偏好。",
             "url": "web/rose-chords/index.html",
-            "icon": "🌹"
+            "img": "assets/previews/rose_chords.jpg",
+            "icon": "🌹",
+            "intro": "七瓣极坐标边界上拉出三层共 756 条彩色弦线，弦的两端都落在缓慢起伏的边界上，线色沿圆周铺满色相并不断旋转，叠成一扇发光的圆形花窗。",
+            "principle": "边界半径是 r=R(0.78+0.22cos(7θ+0.16t))，七瓣轮廓随时间轻微呼吸。每条弦从角度 a 连到 a+π(0.68+0.18×层号)+0.22sin(3a+0.23t)，层号越大弦越接近直径；252 个等分角与三层偏移让弦线密集，lighter 混合使交叉处发亮。画布按设备像素比缩放并随窗口尺寸重算半径。",
+            "howto": "打开页面自动播放；点右上角「暂停」/「播放」切换，系统开启减弱动态效果时默认暂停。窗口大小变化时花窗会自动适配。",
+            "learn": [
+                  "极坐标边界可以用周期函数直接“捏”出来",
+                  "每根弦连接两个边界角，层数偏移决定图案密度",
+                  "lighter 混合让大量细线的交叉处自然发光"
+            ]
       },
       {
+            "id": "pendulum_wave",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "物理",
+                  "波动"
+            ],
             "title": "摆波星阵",
             "desc": "二十四颗青金光摆以不同周期交错成波，六十秒后重新同步；零依赖，支持暂停与减少动态效果偏好。",
             "url": "web/pendulum-wave/index.html",
-            "icon": "📿"
+            "img": "assets/previews/pendulum_wave.jpg",
+            "icon": "📿",
+            "intro": "24 颗青金光摆排成一列，以 20 到 43 次每分钟的不同频率摆动，起初错落如波，60 秒时因为频率都是整数倍而同时回到起点，随后再次散开。",
+            "principle": "第 i 颗摆的角位移是 0.75·cos(2π(20+i)t/60)，周期 60/(20+i) 秒都是 60 的整数分之一，所以在 t=60 秒所有摆同相。每颗摆按 z 坐标做透视缩放，绘制时从最远一颗倒序画到最近一颗，并取最近 46 个时刻的位置连成渐隐拖尾，最后叠上发光球体。",
+            "howto": "打开页面自动播放，等一分钟可看到整列同时对齐；点右上角「暂停」/「播放」切换；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "周期取 60 的整数分之一，所有摆在 60 秒必然同步",
+                  "摆长不同对应频率不同，可用相位差做出行波",
+                  "远处先画、近处后画能正确遮挡"
+            ]
       },
       {
+            "id": "corona_sail",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "3D"
+            ],
             "title": "日冕光帆",
             "desc": "七瓣极坐标曲面由金色与青绿经纬线织成，随旋转舒展呼吸；零依赖，支持暂停及减少动态效果偏好。",
             "url": "web/corona-sail/index.html",
-            "icon": "☀️"
+            "img": "assets/previews/corona_sail.jpg",
+            "icon": "☀️",
+            "intro": "七瓣极坐标曲面被金色纬线与青绿经线织成一只立体的光帆，瓣片边缘随时间起伏；转过半圈后看到的是帆的内侧，金色纬线始终明亮，经线则压暗留出纵深。",
+            "principle": "曲面半径取 235·(1+0.24cos(7u+0.6φ)·sin²v)，其中 v 是 0 到 π 的极角，u 是方位角，sin²v 让七瓣起伏只在“赤道”附近最强、两极收拢。64 条纬线沿 v 等分逐点画 u，42 条经线沿 u 等分逐点画 v；先绕竖轴转再俯仰，透视缩放后投影，金线用 lighter 叠加，经线透明度降到 0.17。",
+            "howto": "打开页面自动播放；点右上角「暂停」/「继续」切换；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "球面参数 (u,v) 加半径调制就能捏出花瓣曲面",
+                  "sin²v 把形变集中在赤道、两极保持收束",
+                  "同一套参数式分别沿 u、沿 v 描线得到经纬网"
+            ]
       },
       {
+            "id": "magnetic_bloom",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "物理",
+                  "3D"
+            ],
             "title": "磁场光谱",
             "desc": "三维磁偶极场线交织成青金色空间之花，流光沿双极弧线穿行，支持暂停并适配减少动态效果偏好。",
             "url": "web/magnetic-bloom/index.html",
-            "icon": "🧲"
+            "img": "assets/previews/magnetic_bloom.jpg",
+            "icon": "🧲",
+            "intro": "三层青金色弧线从一极出发、绕到另一极，像磁偶极子的场线在空中绽开；九段流光沿每条弧线从极区滑向另一极，形成一朵立体的磁场之花。",
+            "principle": "场线采用偶极子形状 r=R·sin²θ，θ 从 0.13 到 π−0.13 变化，保证两端都收束在极点。3 层半径 190、252、314，每层 20 条方位角间隔 18° 的经向弧；顶点先绕竖轴旋转再整体倾斜，按 720/(720+depth) 做透视。流光是每条场线上 3 组、每组 9 个采样点的短亮斑，位置随时间沿 θ 循环。",
+            "howto": "打开页面自动播放；点右上角「暂停」/「继续」切换；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "偶极子场线满足 r ∝ sin²θ，两端自然收束到极点",
+                  "同一曲线按方位角复制，就得到三维场线族",
+                  "把短亮斑沿曲线参数移动，可做出流光效果"
+            ]
       },
       {
+            "id": "harmonic_weave",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "数学",
+                  "波动"
+            ],
             "title": "谐振光织",
             "desc": "四组衰减摆线交织成旋转光茧，青蓝、紫红与金色光丝随谐振流动，支持暂停与三套色谱切换。",
             "url": "web/harmonic-weave/index.html",
-            "icon": "🧵"
+            "img": "assets/previews/harmonic_weave.jpg",
+            "icon": "🧵",
+            "intro": "四组衰减的谐振曲线在旋转坐标系里交织成一只发光的光茧，每组由 72 段细分曲线组成，青蓝、紫红或金色光丝沿茧面流动，可以切换三套色谱。",
+            "principle": "曲线坐标由两个不同频率的正弦项叠加而成，再乘 exp(−0.017t) 逐渐衰减；整组坐标绕中心旋转，旋转角含时间相位与层号偏移。每层拆成 72 段，每段 24 个采样点单独描边，色相由色谱编号、段号与层号共同决定，lighter 叠出发光。动画以约 30 帧/秒节流更新。",
+            "howto": "打开页面自动播放；点右上角「暂停」/「播放」；滑杆或按钮切换三套色谱（青蓝、紫红、金色），系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "两个频率的正弦叠加可以得到李萨如式曲线",
+                  "指数衰减项让曲线不会无限扩散",
+                  "把一条长曲线拆段描边，便于逐段上色"
+            ]
       },
       {
+            "id": "wave_interference",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "波动",
+                  "物理",
+                  "光学"
+            ],
             "title": "潮汐干涉纹",
             "desc": "三组同心波叠成青蓝与金色的干涉花纹，拖动水面可移动波源。",
             "url": "web/wave-interference/index.html",
-            "icon": "🌊"
+            "img": "assets/previews/wave_interference.jpg",
+            "icon": "🌊",
+            "intro": "三组同心水波在像素级画布上叠加成青金相间的干涉花纹：波峰堆出亮金色细纹，波谷沉成青蓝底纹。固定两个波源，拖动鼠标可以移动第三个波源，花纹立刻改变。",
+            "principle": "每个像素先算出到两个固定圆心的距离，乘波数 0.21 得到固定相位；第二个源正是第一个源关于竖直中轴的镜像。第三组相位随鼠标位置整体重算。每帧把三组余弦相加取平均，正半波取三次方映射为金色波峰，负半波取平方映射为青色波谷，再乘圆形边缘衰减并直接写入 ImageData。",
+            "howto": "打开页面自动播放。在画面上按住并拖动水面，第三组波源会跟随指针；右上角「暂停」/「播放」控制动画，系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "多个余弦源相加就是最直接的波干涉模拟",
+                  "正负振幅分别用不同颜色和幂函数映射",
+                  "逐像素写 ImageData 可做出细腻的干涉纹"
+            ]
       },
       {
+            "id": "prism_tunnel",
             "type": "web",
             "tag": "Web Canvas · 原创",
+            "tags": [
+                  "几何",
+                  "3D",
+                  "复古"
+            ],
             "title": "万花筒棱镜穿梭隧道",
             "desc": "零依赖 Canvas 几何光环叠成纵深万花筒隧道，支持鼠标偏转视差、点击切换色谱与空格暂停。",
             "url": "web/prism-tunnel/index.html",
-            "icon": "🔷"
+            "img": "assets/previews/prism_tunnel.jpg",
+            "icon": "🔷",
+            "intro": "25 层六边形、八边形与十边形光环依次向屏幕中心收拢，组成一条不断向后延伸的万花筒隧道；移动鼠标会让隧道整体偏转产生视差，点击或轻触画面则切换一整套色相。",
+            "principle": "每一层多边形的 z 值在 0 到 1 之间循环推进，半径从 14 像素随 z 增大到屏幕对角线级别，透明度按 (1−z)^{1.7} 衰减，所以远处的新环会自然淡入、近处的大环淡出。边数在 6、8、10 之间轮换，旋转方向交替，色相由基准色加层号与 z 偏移得到；每帧先用半透明深色盖住旧画面形成拖尾，再叠加带 shadowBlur 的描边。指针位置只取 0.16 的权重作用于隧道中心，因此视差柔和。",
+            "howto": "打开页面自动穿梭。移动鼠标或手指可让隧道偏转；点击或轻触切换下一套色相；按空格或点右上角按钮暂停/继续。",
+            "learn": [
+                  "透视隧道 = 同一组几何形在不同 z 深度上循环缩放",
+                  "用固定的半透明底色覆盖旧帧，可以低成本制造拖尾",
+                  "指针位移乘一个小系数做中心偏移，比直接跟随更柔和"
+            ]
       },
       {
+            "id": "matrix_rain",
             "type": "web",
             "tag": "Web 3D 视差 · 原创",
+            "tags": [
+                  "复古",
+                  "3D"
+            ],
             "title": "3D 赛博矩阵数字雨",
             "desc": "多景深平面的赛博朋克代码流，支持鼠标深度视差透视、点击电磁扰动冲击波与四套霓虹色系切换。",
             "url": "web/matrix-rain/index.html",
-            "icon": "🟩"
+            "img": "assets/previews/matrix_rain.jpg",
+            "icon": "🟩",
+            "intro": "三层不同景深的字符雨从屏幕深处落下，近处字符大而亮、远处小而淡；白色高亮字符领头，绿色、霓虹蓝、警戒红或虚空紫四套色系可切换，移动鼠标产生 3D 视差，点击屏幕还会炸开一圈电磁冲击波把字符推开。",
+            "principle": "每一列字符柱被随机分到三层景深之一，字号、下落速度与视差位移都乘以各自深度系数，于是移动指针时近层比远层移动更多，形成透视。每列维护一个不断下移的亮点位置，亮点头部用白色高亮字形，身后字符随机变化并逐渐变暗。点击时在指针位置生成冲击波，半径扩大并逐渐衰减，字符在冲击波环附近的横向偏移与亮度被临时改写。",
+            "howto": "打开页面自动下雨。移动鼠标触发 3D 视差；点击或轻触屏幕释放电磁扰动冲击波；底部四个按钮切换经典绿、霓虹蓝、警戒红、虚空紫四套配色。",
+            "learn": [
+                  "给同一套粒子分配不同深度系数，就能得到 3D 视差",
+                  "字符雨的核心是每列独立的头部位置与渐隐尾迹",
+                  "冲击波用扩张半径与衰减强度改写局部偏移"
+            ]
       },
       {
+            "id": "quantum_core",
             "type": "web",
             "tag": "Web 3D 全息 · 原创",
+            "tags": [
+                  "3D",
+                  "粒子"
+            ],
             "title": "3D 全息量子能量核心",
             "desc": "三轴万向节戴森环与 1400 颗量子星尘环绕的等离子脉冲核心，支持鼠标 3D 悬浮视差与超频过载脉冲。",
             "url": "web/quantum-core/index.html",
-            "icon": "💠"
+            "img": "assets/previews/quantum_core.jpg",
+            "icon": "💠",
+            "intro": "一枚炽白的等离子核心悬在中央，外圈由三轴万向节的戴森环与 1400 颗量子星尘包围；移动鼠标时整个装置做 3D 视差旋转，点击画面会让核心进入超频过载，爆出一圈强脉冲，四套配色可切换。",
+            "principle": "戴森环由几组不同倾角的椭圆轨道组成，每个采样点先绕球心按三轴旋转，再用透视除法投影到二维；环上的激光节点沿轨道参数移动。1400 颗星尘各自带球面坐标与轨道速度，投影后按亮度分级绘制。核心用多层径向渐变叠出光晕，外层再用旋转的弧线与加色混合模拟等离子；过载时一个脉冲能量值迅速升高再衰减，放大核心半径与粒子亮度。",
+            "howto": "打开页面自动运行。移动鼠标改变三维视角与能量聚束；点击画面或「超频脉冲」按钮触发过载；底部按钮切换量子青蓝、恒星聚变、虚空暗质、赛博翠晶四套配色。",
+            "learn": [
+                  "3D 视差 = 全场景绕同一组角度旋转后再透视投影",
+                  "多层径向渐变 + 加色混合可以做出等离子核心",
+                  "过载效果通常是一个先快速升高再指数衰减的能量包络"
+            ]
       },
       {
+            "id": "black_hole",
             "type": "web",
             "tag": "WebGL 物理光线步进 · 原创",
+            "tags": [
+                  "星空",
+                  "物理",
+                  "WebGL"
+            ],
             "title": "黑洞引力透镜与吸积盘",
             "desc": "基于广义相对论测地线光线步进 (Raymarching)，实时渲染事件视界、光子圈、相对论多普勒光变吸积盘与扭曲星空。",
             "url": "web/black-hole/index.html",
-            "icon": "🕳️"
+            "img": "assets/previews/black_hole.jpg",
+            "icon": "🕳️",
+            "intro": "一个实时渲染的黑洞悬在星空中央：黑暗的事件视界外有纤细的光子圈，炽热吸积盘被引力弯折到上下两侧，朝向观察者运动的一侧更亮，背后星空的星光也被拉成弧线。",
+            "principle": "全屏片元着色器从摄像机向每个像素发射光线，用最多 110 步的光线步进模拟史瓦西度规附近的测地线偏折：每步按当前位置的引力场改变方向，靠近视界时步长自动缩短。光线穿过 y=0 的吸积盘平面时，按开普勒角速度和多层噪声取气体密度与温度，叠上相对论多普勒因子 (1+βcosθ)^{3.5} 做增亮；未落入视界的光线最终采样星空背景，于是背景星被透镜拉弯。",
+            "howto": "打开页面自动渲染。拖拽画面旋转 3D 视角，滚轮缩放远近；底部按钮切换星际炽金、赛博青蓝、猩红视界三套主题与「相对论光变」开关（关闭多普勒增亮后吸积盘亮度会更均匀）。需要支持 WebGL 的浏览器。",
+            "learn": [
+                  "黑洞渲染的核心是光线沿测地线弯曲，而不是把黑洞当球体贴图",
+                  "光子圈来自光线绕黑洞多圈后才逃逸",
+                  "吸积盘一侧更亮是多普勒集束效应，不是灯光"
+            ]
       },
       {
+            "id": "webgl_fluid",
             "type": "web",
             "tag": "WebGL · 殿堂开源",
+            "tags": [
+                  "流体",
+                  "WebGL",
+                  "粒子"
+            ],
             "title": "Navier-Stokes 流体动力学模拟",
             "desc": "PavelDoGreat (★16.8k, MIT)。电影级 HDR Bloom 泛光 + Sunrays 体积光束，极度丝滑的发光流体与多触点流光。",
             "url": "web/webgl-fluid/index.html",
-            "icon": "🌊"
+            "img": "assets/previews/webgl_fluid.jpg",
+            "icon": "🌊",
+            "repo": "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation",
+            "repoLabel": "PavelDoGreat · ★16.8k · MIT",
+            "intro": "这是 PavelDoGreat 的 WebGL 流体模拟：在黑色画布上拖动鼠标，会注入带颜色的墨流，扩散、卷曲、互相挤压并发出柔和的 HDR 泛光；支持多点触控，手机上也能用多根手指同时搅动。",
+            "principle": "流体求解运行在 GPU 的帧缓冲里，速度场与染料场轮流用乒乓纹理更新：半拉格朗日平流负责把速度与颜色沿自身搬运，压力投影让速度场保持无散度，涡量约束把被抹平的小漩涡补回来。渲染阶段再叠加 HDR Bloom 泛光、Sunrays 体积光束与色相映射，所以高亮区域会溢出光晕。参数面板由 dat.GUI 生成，可调分辨率、衰减、压力、涡量等，所有源码与署名按 MIT 协议保留在原页面。",
+            "howto": "用支持 WebGL 的桌面或手机浏览器打开。在画布上按住拖动即可注入彩色流体，多指可同时操作；右上角齿轮按钮展开参数面板，可调流体与画面效果。原作者 PavelDoGreat，MIT 协议，仓库与署名链接见弹窗信息。",
+            "learn": [
+                  "Navier-Stokes 的实时渲染版本通常用 GPU 纹理做压力投影",
+                  "平流、压力、涡量三步分开求解，是 Stable Fluids 的经典结构",
+                  "HDR Bloom 与 Sunrays 属于后期处理，不是流体求解本身"
+            ]
       },
       {
+            "id": "the_spirit",
             "type": "web",
             "tag": "WebGL GPGPU · 殿堂开源",
+            "tags": [
+                  "粒子",
+                  "3D",
+                  "WebGL"
+            ],
             "title": "The Spirit — 3D 旋度噪声灵体",
             "desc": "Edan Kwan (★1.3k, MIT)。GPGPU FBO + 3D Curl-Noise + 空间实时体积阴影，几十万发光粒子在三维空间翻涌成烟雾灵体。",
             "url": "web/the-spirit/index.html",
-            "icon": "👻"
+            "img": "assets/previews/the_spirit.jpg",
+            "icon": "👻",
+            "repo": "https://github.com/edankwan/The-Spirit",
+            "repoLabel": "Edan Kwan · ★1.3k · MIT",
+            "intro": "Edan Kwan 的 The Spirit 用几十万发光粒子汇成一位在三维空间里翻涌的烟雾灵体，粒子沿 3D 旋度噪声场流动，并投射出实时体积阴影，转身时能看出前后的厚度。",
+            "principle": "粒子位置存在浮点纹理里，由 GPU 的 GPGPU 帧缓冲对象每一步更新；速度取自三维旋度噪声场，旋度场天然无散度，所以粒子会卷成烟一样的涡而不只是被风吹散。粒子在片元着色器中按视线方向累积密度形成体积阴影，光从一侧照来时灵体有明暗与遮挡。空格键切换自动运动，源码在原 GitHub 仓库，按 MIT 协议保留署名。",
+            "howto": "建议用桌面浏览器打开。移动或拖拽鼠标拨动灵体，按空格键开关自动运动；小屏设备会先显示提示，若设备性能足够可点页面里的 continue 链接继续进入。原作者 Edan Kwan，仓库链接见弹窗信息。",
+            "learn": [
+                  "旋度噪声 = 对一个向量势取旋度，得到的场无散度，适合烟与灵体",
+                  "GPGPU：把粒子状态存进纹理，用着色器代替 CPU 逐粒更新",
+                  "体积阴影需要沿视线累积密度，而不是只画发光点"
+            ]
       },
       {
+            "id": "volumetric_flow",
             "type": "web",
             "tag": "WebGL · 殿堂开源",
+            "tags": [
+                  "流体",
+                  "粒子",
+                  "WebGL",
+                  "3D"
+            ],
             "title": "Volumetric Flow — 三维体积粒子流",
             "desc": "David Li (★934, MIT)。GPU 实时解算矢量场流体碰撞与光晕散射，鼠标拖拽拉出如烟似绸的发光立体丝带。",
             "url": "web/volumetric-flow/index.html",
-            "icon": "💫"
+            "img": "assets/previews/volumetric_flow.jpg",
+            "icon": "💫",
+            "repo": "https://github.com/dli/flow",
+            "repoLabel": "David Li · ★934 · MIT",
+            "intro": "David Li 的 Volumetric Flow 在三维空间里实时解算矢量场流体，鼠标拖拽时拉出像烟又像丝绸的发光立体丝带；你可以把粒子数从 6.6 万一路加到 200 万，调速度、湍流与颜色。",
+            "principle": "粒子在 GPU 上以浮点纹理保存位置与速度，每帧沿三维向量场平流，向量场由可调的稳定流与湍流噪声叠加，粒子碰撞与速度变化共同形成卷曲的立体丝带。绘制时用光晕散射与加色混合把点云变成有体积感的发光体；粒子数越高，丝带越细密，但对显卡与显存要求也越高。源码、署名与许可保留在原页面。",
+            "howto": "用支持所需 WebGL 特性的桌面浏览器打开。在画布上按住拖动即可拉出流带；页面左侧（或底部）控制区可选粒子数 66K 到 2M，并调 SPEED、TURBULENCE、COLOR。若浏览器能力不足会显示提示与视频链接。原作者 David Li，仓库见弹窗信息。",
+            "learn": [
+                  "三维体积粒子流 = GPU 粒子状态 + 矢量场平流 + 发光散射",
+                  "提高粒子数会显著增加 GPU 压力，按设备能力选择",
+                  "稳定流与湍流叠加，是丝带既顺滑又卷曲的原因"
+            ]
       },
       {
+            "id": "celestial_phoenix",
             "type": "web",
             "tag": "Web 3D Volumetric · 镇馆原创",
+            "tags": [
+                  "粒子",
+                  "3D",
+                  "自然"
+            ],
             "title": "冰蓝金羽·流光星尘凤凰",
             "desc": "多层半透明飞羽骨骼拍翼 + 16条丝绸纱幔流体长尾与流金星尘尾迹，支持鼠标牵引翱翔、三套神鸟配色与代码暗纹切换。",
             "url": "web/celestial-phoenix/index.html",
-            "img": "assets/previews/celestial_phoenix.png"
+            "img": "assets/previews/celestial_phoenix.png",
+            "intro": "一只冰蓝金羽的星尘凤凰在夜空中拍翼，多层半透明飞羽沿骨骼错开，16 条丝绸纱幔般的长尾拖着流金星尘；移动鼠标会牵引它改变飞行方向，点击画面绽放一圈金色星尘，三套神鸟配色与代码暗纹可切换。",
+            "principle": "凤凰身体由骨骼节点驱动，每根飞羽按所在层的相位延迟跟随拍翼曲线，形成层层叠叠的柔韧感。长尾是 16 条沿时间历史保存的曲线：每条记录凤凰最近若干帧的位置并叠加正弦摆动与衰减，从而像丝绸一样拖在身后。星尘粒子从尾部与翼尖发射，速度叠加指针牵引力，寿命结束后回收；整体用 lighter 加色混合并由离屏画布在绘制时做轻微模糊与拖尾淡出。",
+            "howto": "打开页面自动飞行。移动鼠标或手指牵引凤凰转向；点击或轻触画面绽放流金星尘；顶部按钮切换冰蓝金羽、涅槃赤金、紫微星云三套配色，并开关「代码暗纹」。",
+            "learn": [
+                  "多层飞羽按相位延迟跟随同一拍翼曲线，会有明显的层次感",
+                  "尾巴用历史位置构成拖尾曲线，天然柔顺",
+                  "指针作为外力叠加在粒子速度上，就能牵引飞行"
+            ]
       },
       {
+            "id": "3d_spiral_tree",
             "type": "web",
             "tag": "Web 3D Canvas · 原创",
+            "tags": [
+                  "3D",
+                  "粒子",
+                  "节日"
+            ],
             "title": "3D 流光旋转粒子圣诞树",
             "desc": "支持鼠标视差拖拽与三种流光主题切换的 3D 螺旋粒子树与漫天飞雪。",
             "url": "web/3d-spiral-tree/index.html",
-            "icon": "🎄"
+            "img": "assets/previews/3d_spiral_tree.jpg",
+            "icon": "🎄",
+            "intro": "一棵由发光粒子沿螺旋线堆成的圣诞树立在画面中央，顶部有一颗投影到屏幕的立体星星，树身周围飘着大小不一的雪；移动或拖动鼠标可以绕树改变视角，点击画面切换三套流光配色。",
+            "principle": "树的粒子按高度分层放在圆锥螺旋上，每层带一点随机半径抖动；所有点先绕竖轴按视角旋转，再按 1/(1+z/k) 做透视投影，近处粒子更大更亮。粒子的色相沿高度与螺旋角变化，并叠加一个随时间向上爬升的亮度脉冲，让灯带一圈圈扫过树身。雪花则是另一组独立三维点，缓慢下落并循环。",
+            "howto": "打开页面自动旋转。移动鼠标或按住拖动改变观察角度；点击画面或右上角按钮循环切换三种配色主题；系统开启减弱动态效果时动画会放慢或暂停。",
+            "learn": [
+                  "圆锥螺旋 = 高度递增 + 半径递减 + 角度连续增加",
+                  "对同一批三维点旋转再透视投影，就能拖动改变视角",
+                  "树与雪共用一套投影但各自更新，层次更清楚"
+            ]
       },
       {
+            "id": "aurora_cosmos",
             "type": "web",
             "tag": "Web Flow Field · 原创",
+            "tags": [
+                  "粒子",
+                  "流体",
+                  "星空"
+            ],
             "title": "极光流体引力星云",
             "desc": "1500+ 发光粒子构成的流体向量场，支持鼠标漩涡牵引与点击冲击波换色。",
             "url": "web/aurora-cosmos/index.html",
-            "icon": "🌌"
+            "img": "assets/previews/aurora_cosmos.jpg",
+            "icon": "🌌",
+            "intro": "1500 多颗发光粒子被一个平滑的流体向量场带着流动，聚成青绿、蓝紫与金色的极光星云；移动鼠标会在附近卷出漩涡，把粒子流牵成一条亮带，点击则释放冲击波并切换极光色带。",
+            "principle": "每个粒子的速度不是随机游走，而是取当前位置的向量场：用正弦与余弦叠加出缓慢旋转、能卷曲的流线，粒子沿速度积分并带少量随机扰动，离开边界就从另一侧回到场内。绘制时只保留每颗粒子最近几帧的轨迹并叠加发光圆点；指针位置会改写局部速度场的方向与强度，形成类似漩涡的吸引，点击则以指针为圆心给一圈粒子施加向外的冲量，同时轮换色相区间。",
+            "howto": "打开页面自动流动。移动鼠标牵引粒子流形成漩涡；点击或轻触画面释放冲击波并切换色带；系统开启减弱动态效果时默认暂停。",
+            "learn": [
+                  "粒子沿流场积分，比每帧随机加减速度更容易形成连贯流动",
+                  "局部改写速度场就能实现鼠标漩涡",
+                  "保留短轨迹并叠画发光点，是低成本的丝带感"
+            ]
       },
       {
+            "id": "firework_text",
             "type": "web",
             "tag": "Web Canvas",
+            "tags": [
+                  "粒子",
+                  "节日"
+            ],
             "title": "烟花绽放凝聚文字",
             "desc": "漫天彩色烟花升空绽放后自动汇聚成发光祝福文字（支持 ?text=自定义文字）。",
             "url": "web/firework-text/index.html",
-            "img": "assets/previews/firework_text.png"
+            "img": "assets/previews/firework_text.png",
+            "intro": "几束彩色烟花从屏幕底部升空炸开，散开的火星没有直接消失，而是被一股引力拉向目标点，自动汇聚成一排发光的祝福文字；默认是「Happy Birthday」，也能在地址里换成自己的话。",
+            "principle": "页面先在一张隐藏画布上画出目标文字，再逐像素采样出不透明的点作为粒子目标；每个火星粒子有位置、速度与目标点，爆炸后先自由飞散，随后持续受到指向目标的弹簧式拉力与阻尼，于是沿弧线聚拢成字。每个粒子保留几十个历史位置连成拖尾，整体使用加色混合，颜色按粒子索引在色相环上分布。",
+            "howto": "打开页面会自动播放烟花聚字。要换文字，在地址栏页面地址后加上 `?text=你的祝福`（中文建议先做 URL 编码）；刷新后会按新文字重新采样粒子。",
+            "learn": [
+                  "用隐藏画布渲染文字并读像素，是生成文字粒子目标的常用办法",
+                  "弹簧拉力 + 阻尼让自由飞散的粒子平滑聚到目标",
+                  "历史位置拖尾 + 加色混合，是粒子字发光感的关键"
+            ]
       },
       {
+            "id": "shape_shifter",
             "type": "web",
             "tag": "Web 3D + Shape Shifter",
+            "tags": [
+                  "粒子",
+                  "3D",
+                  "节日"
+            ],
             "title": "3D 空间烟花与粒子字变换",
             "desc": "3D 透视网格烟花搭配粒子动态重组倒计时与祝福文字。",
             "url": "web/shape-shifter-particles/index.html",
-            "img": "assets/previews/shape_shifter.jpg"
+            "img": "assets/previews/shape_shifter.jpg",
+            "intro": "三维透视网格上先放烟花与倒计时，随后大量粒子从任意形状变形、重组为一组祝福文字；画面左上角提供 Commands、Info、Share 三个标签页，可展开查看说明与分享入口。",
+            "principle": "粒子先在三维网格空间里按烟花与倒计时规律运动，随后把目标文字渲染到离屏画布上采样成一批二维目标点，再给粒子分配目标位置，用缓动插值把每颗粒子从当前位置拉到目标点。透视网格提供空间参照，粒子大小与亮度随深度变化；文字切换时重新采样目标点并重新分配，形成连续的变形过渡。",
+            "howto": "打开页面自动播放烟花、倒计时与文字变形动画。点击左上角的 Commands、Info、Share 标签可展开或收起对应面板；展示或投屏时保持页面打开即可。",
+            "learn": [
+                  "粒子变形 = 给每颗粒子一个目标位置，再用缓动逐渐靠近",
+                  "把文字画到离屏画布并采样，可得到任意文字的点云",
+                  "三维网格与透视投影让平面粒子动画有空间感"
+            ]
       },
       {
+            "id": "fireworks_celebration",
             "type": "web",
             "tag": "Web Canvas",
+            "tags": [
+                  "节日",
+                  "粒子"
+            ],
             "title": "全屏庆典烟花秀",
             "desc": "高饱和度多束礼花绽放动画，已彻底净化原文件悬浮广告。",
             "url": "web/fireworks-celebration/index.html",
-            "icon": "🎆"
+            "img": "assets/previews/fireworks_celebration.jpg",
+            "icon": "🎆",
+            "intro": "全屏深色夜空上多束高饱和礼花接连炸开，「Happy Birthday ✨ 岁岁欢愉」的金色标题悬在画面中央；这是对原文件做过去广告处理后的纯净版本，只保留烟花与祝福文字。",
+            "principle": "页面使用一张铺满视口的画布，脚本周期性地在随机高度与位置生成烟花弹，升空到顶点后分裂成几十到上百颗星尘粒子；每颗粒子有随机方向与速度，随后受重力和空气阻力影响减速下坠，亮度和尺寸随寿命衰减，并用加色混合叠出光晕。标题是独立的 HTML 元素，不参与画布绘制；原文件中的悬浮广告节点已被移除。",
+            "howto": "打开页面即可自动播放烟花与祝福标题，无需操作；点击浏览器全屏可当生日或节庆投屏背景。",
+            "learn": [
+                  "烟花 = 升空弹 + 顶点爆炸 + 受重力衰减的粒子群",
+                  "加色混合让重叠的星尘更亮、更像发光",
+                  "把文字放在 HTML 层而不是画布里，更清晰也更好改"
+            ]
       },
       {
+            "id": "cake_confetti",
             "type": "web",
             "tag": "CSS3 + Splitting",
+            "tags": [
+                  "节日",
+                  "CSS"
+            ],
             "title": "彩色礼花生日蛋糕",
             "desc": "字符拆分跳动特效与缤纷纸屑飘落庆典动画。",
             "url": "web/cake-confetti/index.html",
-            "img": "assets/previews/cake_confetti.jpg"
+            "img": "assets/previews/cake_confetti.jpg",
+            "intro": "页面中央的「Happy birthday」被拆成一个个独立字符上下跳动，周围同时喷出彩色纸屑、彩带与气球，是一段不需要点击就会自动播放的生日庆典字幕。",
+            "principle": "标题先由字符拆分脚本切成单个字符或词，包进独立元素，再给每个元素随机延迟、幅度与旋转，用 CSS 关键帧做弹跳。纸屑与彩带由另一段脚本在画布上生成：每片有随机颜色、初速度、角速度与空气阻力，受重力下落并左右摆动，落地或飞出后回收重发。",
+            "howto": "打开页面就会自动播放庆祝动画，无需点击；动画循环进行，可调整浏览器窗口或刷新页面重看。",
+            "learn": [
+                  "把文字拆成独立字符元素，才能给每个字不同的动画延迟",
+                  "纸屑粒子 = 初速度 + 重力 + 阻力 + 自转",
+                  "随机相位是让循环动画不显机械的关键"
+            ]
       },
       {
+            "id": "neon_spotlight",
             "type": "web",
             "tag": "CSS3 Neon",
+            "tags": [
+                  "CSS",
+                  "复古"
+            ],
             "title": "霓虹聚光灯扫描特效",
             "desc": "纯 CSS3 clip-path 实现的彩虹霓虹聚光灯扫光文字。",
             "url": "web/neon-spotlight/index.html",
-            "icon": "🌈"
+            "img": "assets/previews/neon_spotlight.jpg",
+            "icon": "🌈",
+            "intro": "一束彩虹霓虹聚光灯从左到右扫过「Happy Birthday」文字，被光照到的部分显出高饱和彩色边缘，其余部分保持暗色；整页没有 JavaScript，全部由 CSS 完成。",
+            "principle": "文字本身用大号字体与高对比配色排版，扫光层由伪元素或叠加层配合 clip-path 裁出一个倾斜的光束形状，再对裁切位置或变换做 CSS keyframes 动画。光线扫过时，光斑内外的颜色与阴影不同，于是产生聚光灯逐字照亮的效果；所有动画交给合成器执行，不占用主线程脚本。",
+            "howto": "打开页面即可看聚光灯循环扫过文字，无需操作；改变窗口大小会看到文字随字体缩放。它不依赖任何脚本，可把页面样式单独拿来做标题特效参考。",
+            "learn": [
+                  "clip-path 可以裁出任意多边形光斑，再动画它的位置",
+                  "纯 CSS 动画交给合成器，性能开销通常很小",
+                  "让高亮层和底层文字对齐，是扫光效果的关键"
+            ]
       },
       {
+            "id": "reaction_diffusion",
+            "type": "web",
+            "tag": "Web 反应扩散 · 原创",
+            "tags": [
+                  "物理",
+                  "生成艺术"
+            ],
+            "title": "珊瑚反应扩散",
+            "desc": "Gray-Scott 灰-斯科特反应扩散方程实时求解，喂养率与清除率可调，点击或拖动向化学场注入斑块，在珊瑚、细胞分裂、迷宫与孤波四种形态间切换。",
+            "url": "web/reaction-diffusion/index.html",
+            "img": "assets/previews/reaction_diffusion.jpg",
+            "icon": "🪸",
+            "intro": "两种虚拟化学物质在网格里一边扩散一边反应，A 被补给、B 被清除，比例稍有不同就会长出珊瑚、细胞分裂、迷宫或孤波；鼠标点一下，还能在化学场里注入一团新的斑块。",
+            "principle": "Gray-Scott 模型为每个格子保存 A、B 两种浓度，按 ∂A/∂t=D_A∇²A−AB²+F(1−A)、∂B/∂t=D_B∇²B+AB²−(F+K)B 更新；∇² 用上下左右四邻居的离散拉普拉斯，时间步长取 0.22 保证显式欧拉稳定。F 是喂养率、K 是清除率，四组预设对应四种形态；B 浓度经 1024 级颜色查找表映射成深海蓝到珊瑚白的渐变。网格总格数限制在 36000 以内，所有运算在低分辨率离屏画布上完成后放大显示。",
+            "howto": "打开页面自动演化。拖动「喂养率 F」「清除率 K」「演化速度」滑杆，或直接点「珊瑚 / 细胞分裂 / 迷宫 / 孤波」预设；在画面上点击或拖动注入斑块；按钮可暂停、重置、随机播撒；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "反应扩散 = 局部扩散项 + 局部化学反应项",
+                  "F、K 两个参数就能把系统推向完全不同的图样",
+                  "显式欧拉要满足稳定性条件，网格分辨率不能无限提高"
+            ]
+      },
+      {
+            "id": "murmuration",
+            "type": "web",
+            "tag": "Web 群集智能 · 原创",
+            "tags": [
+                  "群集",
+                  "自然",
+                  "粒子"
+            ],
+            "title": "暮色椋鸟群",
+            "desc": "Boids 群集算法驱动的暮色鸟群：凝聚、对齐、分离三条规则加上空间哈希加速，最多 900 只鸟，按住拖动可像气流一样牵引整群掠过落日。",
+            "url": "web/murmuration/index.html",
+            "img": "assets/previews/murmuration.jpg",
+            "icon": "🐦",
+            "intro": "最多 900 只椋鸟掠过暮色中的落日与远山，没有领队，却能在转弯时像一整片会呼吸的绸带；按住并拖动屏幕，鸟群会被你牵成一股气流，点「惊散」则让它们瞬间炸开再重新聚拢。",
+            "principle": "每只鸟只关心视野半径内的邻居，并同时服从三条规则：凝聚，朝邻居平均位置飞；对齐，匹配邻居平均速度；分离，远离靠得太近的鸟。三条规则的权重可调，合力再限速，越过边界就从另一侧绕回。为了在 900 只鸟时仍保持流畅，邻居查询用空间哈希把平面分成网格，只检查周围 3×3 格；拖动时在指针处加一个移动的吸引点。",
+            "howto": "打开页面自动飞行。按住并拖动屏幕可吸引鸟群；按钮可暂停/继续、重置、惊散；滑杆调鸟群数量、视野半径、对齐、分离与飞行速度；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "Boids 三规则：凝聚、对齐、分离",
+                  "空间哈希把 O(N²) 的邻居查找降到近似 O(N)",
+                  "调整对齐与分离的权重，就能从丝带群变成散乱鸟群"
+            ]
+      },
+      {
+            "id": "lsystem_garden",
+            "type": "web",
+            "tag": "Web L-System · 原创",
+            "tags": [
+                  "分形",
+                  "自然",
+                  "算法"
+            ],
+            "title": "L-system 藤蔓花园",
+            "desc": "形式文法重写加海龟绘图，蕨叶、繁花树、藤蔓、蒲公英四种植物按层逐段生长，可调迭代层数、分枝角度与随机扰动，点击画面即可让植物在新位置扎根。",
+            "url": "web/lsystem-garden/index.html",
+            "img": "assets/previews/lsystem_garden.jpg",
+            "icon": "🌿",
+            "intro": "蕨叶、繁花树、藤蔓、蒲公英四种植物按形式文法逐段生长，每一层迭代把上一层的枝段替换成更细的分枝；点击画面任意位置，整株植物会在新位置重新扎根。",
+            "principle": "先用一组产生式规则定义“一条枝如何变成若干条枝”，迭代若干层得到一长串指令；再由海龟解释这些指令：F 前进画线、左右转改变方向、方括号保存或恢复位置角度。分枝角、随机扰动与迭代层数共同决定形态，动画只按「生长速度」逐步揭示已生成好的线段，因此不会卡顿。",
+            "howto": "打开页面自动生长。顶部按钮切换蕨叶、繁花树、藤蔓、蒲公英与三套配色；滑杆调迭代层数、分枝角度、生长速度与随机扰动；点击或拖动画面重新扎根；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "L-system = 产生式重写 + 海龟指令解释",
+                  "方括号 [ ] 用来保存和恢复海龟的朝向与位置",
+                  "先算完整串、再逐段显示，可以做成生长动画"
+            ]
+      },
+      {
+            "id": "fourier_epicycles",
+            "type": "web",
+            "tag": "Web 傅里叶 · 原创",
+            "tags": [
+                  "数学",
+                  "几何",
+                  "算法"
+            ],
+            "title": "傅里叶轮绘",
+            "desc": "对爱心、五角星、双纽线、三叶玫瑰做离散傅里叶变换，用可调项数的本轮（Epicycles）首尾相接把图形一笔画出，拖动可平移画面，轻点切换图形。",
+            "url": "web/fourier-epicycles/index.html",
+            "img": "assets/previews/fourier_epicycles.jpg",
+            "icon": "🌀",
+            "intro": "一串首尾相接的旋转圆（本轮）用 60 项谐波把爱心、五角星、双纽线或三叶玫瑰一笔画出来，每个圆的半径代表振幅、转速代表频率倍数；调小项数曲线会变圆润，调大则细节越来越准。",
+            "principle": "先把闭合图形均匀采样成复数序列，再做离散傅里叶变换，得到每个频率的复数系数（振幅与初相）。绘制时按频率从低到高取前 N 项，把每项看成一根以角速度 ω 旋转、长度为振幅的连杆，末端依次接下一根；所有连杆末端连起来，并记录每个时刻的笔尖位置，就得到不断被“画”出来的轨迹。项数越多，被截掉的高频越少，曲线越贴近原图。",
+            "howto": "打开页面自动轮绘。顶部按钮切换爱心、五角星、双纽线、三叶玫瑰；滑杆调本轮项数、绘制速度与轨迹长度；按钮可暂停、重置、显示本轮；拖动画面可平移，轻点画面切换图形；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "离散傅里叶变换把闭合曲线拆成不同频率的旋转圆",
+                  "系数模长是半径、幅角是初相、频率决定转速",
+                  "只取前 N 项相当于低通滤波，N 越大细节越多"
+            ]
+      },
+      {
+            "id": "langtons_ant",
+            "type": "web",
+            "tag": "Web 元胞自动机 · 原创",
+            "tags": [
+                  "元胞自动机",
+                  "算法"
+            ],
+            "title": "朗顿蚂蚁",
+            "desc": "图灵机式元胞自动机：蚂蚁按转向规则在网格上行走并翻转格子颜色，RL、RRLL、RLR、LLRR 四套规则与多套配色可选，点击或拖动可把蚂蚁放到任意位置。",
+            "url": "web/langtons-ant/index.html",
+            "img": "assets/previews/langtons_ant.jpg",
+            "icon": "🐜",
+            "intro": "一只蚂蚁在方格纸上按两条简单规则行走：遇到白格右转并涂黑，遇到黑格左转并涂白。起初只是乱走，几百步后却会突然开始周期性地铺出“高速公路”图案。",
+            "principle": "每只蚂蚁有位置和朝向，每步读取脚下格子的状态，按当前规则串的字符决定右转或左转，再把该格翻色并前进一步。规则串循环读取，不止 RL 一种：RRLL 会更快进入高速路，RLR 与 LLRR 用更多转向组合织出不同纹理。网格总格数固定，蚂蚁走出边界时从另一侧绕回；每帧连续执行多步再统一重绘。",
+            "howto": "打开页面自动行走。顶部按钮切换 RL 经典、RRLL 高速、RLR 三色、LLRR 织锦四套规则，以及暂停、重置、切换配色；滑杆调每帧步数与格子尺寸；在网格上点击或拖动可把蚂蚁放到新位置；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "图灵机式规则：读格子状态 → 转向 → 翻色 → 前进",
+                  "改变转向规则串，就能得到完全不同的长期图案",
+                  "简单局部规则可以涌现出惊人的长周期结构"
+            ]
+      },
+      {
+            "id": "double_pendulum",
+            "type": "web",
+            "tag": "Web 混沌物理 · 原创",
+            "tags": [
+                  "物理",
+                  "混沌"
+            ],
+            "title": "双摆混沌",
+            "desc": "拉格朗日方程加 RK4 积分的双摆混沌系统，重力、质量比、长度比、时间倍率与阻尼均可调，拖动摆球设定姿态松手轻弹，第二摆球的轨迹按速度映射冷暖色。",
+            "url": "web/double-pendulum/index.html",
+            "img": "assets/previews/double_pendulum.jpg",
+            "icon": "🎯",
+            "intro": "两根轻杆末端各挂一个摆球组成双摆，第二颗摆球的轨迹被染成随速度变化的冷暖色；初始姿态只差一点点，几秒后轨迹就完全分道扬镳，是混沌的经典演示。",
+            "principle": "从拉格朗日量推出两个摆角的角加速度方程，每个角速度与角度一起用四阶龙格-库塔法积分，时间步长很小以保证能量稳定；重力、质量比、长度比、时间倍率与阻尼可调，阻尼项让系统慢慢损失能量。第二摆球的历史位置存入固定长度 900 的环形轨迹，按速度映射到冷蓝到暖橙的色相。",
+            "howto": "运行脚本打开页面。直接拖动摆球改变姿态，松手后继续运动；轻点空白处或按「推一把」施加小扰动；滑杆调重力、质量比、长度比、时间倍率、轨迹长度与阻尼；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "双摆方程由拉格朗日力学推导，含耦合的非线性项",
+                  "混沌系统对初值指数敏感，微小扰动会放大",
+                  "RK4 与较小步长是保持长期轨迹可信的关键"
+            ]
+      },
+      {
+            "id": "flame_fractal",
+            "type": "web",
+            "tag": "Web 分形火焰 · 原创",
+            "tags": [
+                  "分形",
+                  "生成艺术"
+            ],
+            "title": "分形火焰",
+            "desc": "迭代函数系统 IFS 结合旋涡、马蹄变形与对数密度着色，实时累积出渐亮的发光羽焰，三套形态、曝光、色相、缩放与镜像对称可调，拖动可平移画面。",
+            "url": "web/flame-fractal/index.html",
+            "img": "assets/previews/flame_fractal.jpg",
+            "icon": "🔥",
+            "intro": "成千上万个点被一组压缩仿射变换反复折叠，密度高的地方按对数映射成亮色，累积出羽毛状的发光分形火焰；可以在漩涡羽焰、双螺旋、星云翼三种形态间切换。",
+            "principle": "每一步随机挑一个仿射变换作用于当前点，再叠加旋涡或马蹄等非线性变形，把落点累加到密度网格；显示时对密度取对数再乘曝光，因此稀有区域不会全黑、密集区域也不会一片死白。色相由密度在调色带上的位置加偏移决定，累积过程不断叠加，所以图案会越画越清晰。",
+            "howto": "打开页面自动累积。按钮切换「漩涡羽焰 / 双螺旋 / 星云翼」；滑杆调迭代速度、曝光、色相偏移与缩放；拖动画面平移；轻点画面空白处切换形态；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "IFS：随机选取压缩仿射变换，反复迭代出吸引子",
+                  "密度直方图 + 对数映射是分形火焰着色的常用方法",
+                  "非线性扭曲让普通仿射 IFS 长出羽焰与旋涡"
+            ]
+      },
+      {
+            "id": "sandpile",
+            "type": "web",
+            "tag": "Web 自组织临界 · 原创",
+            "tags": [
+                  "元胞自动机",
+                  "物理"
+            ],
+            "title": "沙堆崩塌",
+            "desc": "阿贝尔沙堆自组织临界模型：点击或拖动投放沙粒，满四粒的格子向邻居崩塌，配合四重对称与多套配色逐渐堆出分形沙堆，可调每次投放粒数与崩塌速度。",
+            "url": "web/sandpile/index.html",
+            "img": "assets/previews/sandpile.jpg",
+            "icon": "🏜️",
+            "intro": "点击或拖动沙堆不断投下沙粒，当某格积到四粒就会向上下左右各崩塌一粒，可能引发连锁雪崩；起初只是乱堆，后来系统自己停在临界状态，再投一粒就可能触发大大小小的崩塌。",
+            "principle": "这是阿贝尔沙堆模型：每格记录 0 到 3 粒沙，投入后若某格大于等于 4 就让它减 4，并给四个邻居各加 1，反复处理直到所有格子都小于 4。崩塌顺序不影响最终稳定状态，这就是“阿贝尔”的含义；四重对称模式会把每次投放同时复制到四个镜像位置，配色模式改变的是沙粒高度到颜色的映射。",
+            "howto": "打开页面后自动崩塌。按钮可暂停/继续、重置、中心堆沙、切换四重对称与配色；滑杆调每次投放粒数、投放半径与崩塌速度；在画布上点击或拖动即可在该处投沙；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "阈值 4、向四邻居各分一粒，是二维阿贝尔沙堆的基本规则",
+                  "崩塌顺序不影响稳定结果，这就是阿贝尔性质",
+                  "自组织临界：不需要调参数，系统会自己走到临界态"
+            ]
+      },
+      {
+            "id": "snow_crystal",
+            "type": "web",
+            "tag": "Web 晶体生长 · 原创",
+            "tags": [
+                  "分形",
+                  "自然",
+                  "粒子"
+            ],
+            "title": "六角雪花晶体",
+            "desc": "扩散限制凝聚（DLA）模拟水汽粒子随机游走并凝结成六重对称的枝晶雪花，湿度、温度与结晶速度可调，点击或拖动可在任意位置撒下新的晶种，四套冰晶配色。",
+            "url": "web/snow-crystal/index.html",
+            "img": "assets/previews/snow_crystal.jpg",
+            "icon": "❄️",
+            "intro": "水汽粒子在暗色背景上随机游走，碰到已有冰晶便粘住，逐渐长出一枚六重对称的枝晶雪花；湿度、温度与结晶速度都能调，还能在任意位置撒下新的晶种。",
+            "principle": "核心是扩散限制凝聚 DLA：每个水汽粒子做随机游走，直到贴到已冻结的晶体或走出边界；「温度·直行度」控制它更愿意直行还是乱转，「湿度·粘附率」控制碰撞后冻结的概率。每粘住一个点就把它按六重旋转与镜像复制到其他扇区，于是单个粒子也能长出六角对称的枝晶。",
+            "howto": "打开页面自动结晶。拖动「湿度·粘附率」「温度·直行度」「结晶速度」观察枝晶疏密变化；在画面上点击或拖动可撒新晶种；右上角按钮可暂停、重新结晶、切换六重对称与配色。",
+            "learn": [
+                  "DLA：随机游走 + 碰到就粘，简单规则长出分形",
+                  "粘附率越低，晶体越稀疏、分枝越开放",
+                  "每粘一个点做六重对称复制，立刻得到雪花"
+            ]
+      },
+      {
+            "id": "physarum",
+            "type": "web",
+            "tag": "Web 黏菌网络 · 原创",
+            "tags": [
+                  "群集",
+                  "粒子",
+                  "生成艺术"
+            ],
+            "title": "黏菌网络",
+            "desc": "Physarum 多粒子信息素模型：上万只黏菌粒子感知左右轨迹并转向，织出不断重塑的输送网络；黏菌数量、感知角度与距离、转向幅度、信息素衰减均可调，按住拖动可投放食物。",
+            "url": "web/physarum/index.html",
+            "img": "assets/previews/physarum.jpg",
+            "icon": "🦠",
+            "intro": "7000 只黏菌粒子在暗色琼脂上边爬边留下信息素，它们会感知前方左、中、右三处的浓度并向更浓的一侧转向，久而久之自己织出粗细不一、不断重塑的输送网络；按住拖动可以投放新的食物。",
+            "principle": "每只粒子每步用三个传感器采样：正前方距离 d 处，以及左右各偏转感知角度一半的位置，按浓度加权决定转向角；随后以固定速度前进并给所在格沉积信息素。信息素场每帧做一个轻度扩散（3×3 模糊），再乘以衰减系数，没有新沉积的地方很快淡去。粒子只读自己的局部信息素，网络结构完全自下而上涌现。",
+            "howto": "打开页面自动爬行。按住并拖动画面投放食物，食物点会释放更强信息素；按钮可暂停/继续、重置、投放食物、切换配色；滑杆调黏菌数量、感知角度、转向幅度、感知距离、信息素衰减与爬行速度；空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "Physarum 模型的三传感器采样决定转向",
+                  "信息素扩散与衰减是网络不会永久糊死的保障",
+                  "个体只跟随局部浓度，却能形成全局最优的运输网"
+            ]
+      },
+      {
+            "id": "slingshot",
+            "type": "web",
+            "tag": "Web 轨道物理 · 原创",
+            "tags": [
+                  "物理",
+                  "星空"
+            ],
+            "title": "引力弹弓",
+            "desc": "N 体引力加速度 Verlet 积分的轨道模拟：花瓣进动、引力弹弓、双星穿越与经典八字三体四种场景，恒星质量、行星质量、进动强度与时间流速可调，按住拖动可为航天器设定位置与初速度。",
+            "url": "web/slingshot/index.html",
+            "img": "assets/previews/slingshot.jpg",
+            "icon": "🪐",
+            "intro": "一个航天器在恒星与行星的引力场中飞行，拖动鼠标就能为它设定位置和初速度；可切换花瓣进动、引力弹弓、双星穿越与经典八字三体四种场景，观察轨道如何被引力改写。",
+            "principle": "每个天体与航天器都按牛顿万有引力计算合加速度，位置和速度用速度 Verlet 积分交替推进，比欧拉法更好地保持能量与轨道形状；花瓣进动场景在中心力上叠加一个小的额外项，八字三体则给三个等质量天体设置特殊初值，让它们沿同一条 8 字形曲线循环。航天器尾迹按固定长度保留，超过就滚出。",
+            "howto": "运行脚本打开窗口。按住画面拖动可设定航天器位置与初速度；顶部按钮切换四种场景；滑杆调时间流速、恒星质量、行星质量与进动强度；空格暂停、R 重置、H 隐藏面板、Esc 退出。",
+            "learn": [
+                  "速度 Verlet 先更新位置再用力更新速度，长期更稳",
+                  "引力弹弓本质是航天器在运动行星参考系里的弹性转向",
+                  "三体问题一般无解析解，只能数值积分观察"
+            ]
+      },
+      {
+            "id": "sorting_dance",
+            "type": "web",
+            "tag": "Web 算法可视化 · 原创",
+            "tags": [
+                  "算法",
+                  "数学"
+            ],
+            "title": "排序之舞",
+            "desc": "冒泡、插入、选择、归并、快速五种经典排序算法的逐帧可视化，柱子数量、排序速度与乱序程度可调，比较与交换实时高亮，点击两根柱子还能亲手给排序添点乱子。",
+            "url": "web/sorting-dance/index.html",
+            "img": "assets/previews/sorting_dance.jpg",
+            "icon": "📊",
+            "intro": "48 根彩色柱子随着五种排序算法逐帧重排：正在比较的两根亮成高亮色，发生交换时位置一跳，画面在几十帧内从杂乱变成整齐；你也可以亲手点击两根柱子交换它们，给排序添点乱子。",
+            "principle": "冒泡、插入、选择、归并、快速五种算法都被写成生成器：每次只产出一个比较或交换动作，由动画循环按「排序速度」每帧执行若干步。柱子颜色只是值域的映射，比较高亮与交换高亮单独覆盖，因此算法逻辑与绘制完全分开。归并排序的合并与快速排序的分区也拆成逐元素动作，所以每种算法都能被完整看见。",
+            "howto": "打开页面自动排序。顶部按钮切换冒泡、插入、选择、归并、快速五种算法；点「暂停」定格，点两根柱子可手动交换；滑杆调柱子数量、排序速度与乱序程度；按钮可打乱重来、切换慢动作；空格暂停、R 打乱、H 隐藏面板。",
+            "learn": [
+                  "把排序算法写成生成器，每步 yield 一个比较或交换动作",
+                  "归并与快排也能逐帧可视化，只是要拆得更细",
+                  "比较与交换用不同高亮色，才能看清算法在做什么"
+            ]
+      },
+      {
+            "id": "laser_mirrors",
+            "type": "web",
+            "tag": "Web 几何光学 · 原创",
+            "tags": [
+                  "光学",
+                  "几何",
+                  "交互"
+            ],
+            "title": "激光镜阵：点亮水晶",
+            "desc": "点击空格循环放置 / 与 \\ 反射镜，旋转镜面偏转激光，把光束引向并点亮所有水晶；可拖动连续铺设，光束沿路径逐段扫描，多套霓虹配色，支持随机布置与新谜题。",
+            "url": "web/laser-mirrors/index.html",
+            "img": "assets/previews/laser_mirrors.jpg",
+            "icon": "🔦",
+            "intro": "在网格里放置「/」和「\\」两种反射镜，把从左侧射入的激光一路偏转，依次点亮所有水晶；光束每经过一段就逐格扫描，水晶亮起时镜阵通关，还可以一键随机布置或生成新谜题。",
+            "principle": "激光按四方向在网格上行进：遇到空格继续直行，遇到「/」或「\\」按镜面反射规则改变方向（例如向右遇到「/」转向上），遇到水晶则点亮并继续；走出边界、回到已访问的状态或形成循环就停止。求解判定只检查所有水晶是否都被光束经过，不要求路径唯一；随机布置会先放好水晶与起点，再用简单遍历随机放镜，保证可解。",
+            "howto": "打开页面后自动发射光束。点击空格循环切换「空 → / → \\ → 空」，拖动可连续铺设；顶部按钮可暂停、重置谜题、新谜题、清空镜子、切换配色；滑杆调网格列数与光束速度；空格暂停、R 重置、N 新谜题、C 清空、H 隐藏面板。",
+            "learn": [
+                  "镜面反射就是按方向与镜面类型改写速度向量",
+                  "网格光线追踪要处理循环与出界两种终止条件",
+                  "画面逐段揭示同一条路径，但逻辑上可一次算完再播放"
+            ]
+      },
+      {
+            "id": "julia_lab",
+            "type": "web",
+            "tag": "Web 复分形 · 原创",
+            "tags": [
+                  "分形",
+                  "数学",
+                  "交互"
+            ],
+            "title": "朱利亚集合探索器",
+            "desc": "拖拽平移、滚轮或双指缩放，实时探索朱利亚与曼德博集合的无限细节：六种朱利亚参数预设、迭代深度、平滑着色与四套色谱可调，还能开启 c 值漫游让分形缓慢变形。",
+            "url": "web/julia-lab/index.html",
+            "img": "assets/previews/julia_lab.jpg",
+            "icon": "🌀",
+            "intro": "在复平面上反复计算 z→z²+c，迭代后逃逸的点按平滑迭代次数上色，不逃逸的点留在集合内部，拼出朱利亚集合的羽毛与螺旋边缘；也可以切到曼德博集合看参数全景。",
+            "principle": "每个像素对应一个复数初值 z₀，反复平方并加上常数 c；模长超过逃逸半径后停止，用迭代次数减去平滑修正得到连续色带，再查四套色谱。朱利亚模式固定 c 改变 z₀，曼德博模式固定 z₀=0 而把每个像素当作 c。为了实时拖拽缩放，着色在低分辨率离屏画布上算，再放大铺满屏幕；迭代深度、预设与 c 值漫游都可调。",
+            "howto": "打开页面自动着色。拖拽平移、滚轮或双指缩放、双击放大；顶部切换「朱利亚集合 / 曼德博集合」「漫游 c」与四套色谱；滑杆或加减按钮调迭代深度与 c 的实部、虚部；空格暂停、R 重置视图、P 换色谱、H 隐藏面板。",
+            "learn": [
+                  "朱利亚集合固定 c 变化初值，曼德博集合固定初值变化 c",
+                  "逃逸时间算法：模长发散得快，迭代次数就少",
+                  "平滑着色用迭代次数减修正项，消掉色带台阶"
+            ]
+      },
+      {
+            "id": "rain_erosion",
+            "type": "web",
+            "tag": "Web 地形侵蚀 · 原创",
+            "tags": [
+                  "自然",
+                  "物理",
+                  "生成艺术"
+            ],
+            "title": "雨蚀地貌：水力侵蚀",
+            "desc": "成千上万颗雨滴落在随机起伏的山地上，冲刷、搬运并沉积泥沙，雕出峡谷、冲积扇与分叉河网；降雨强度、侵蚀力、沉积率与地形种子可调，点击山坡可局部暴雨，可切换等高线渲染。",
+            "url": "web/rain-erosion/index.html",
+            "img": "assets/previews/rain_erosion.jpg",
+            "icon": "⛰️",
+            "intro": "成千上万颗雨滴落在随机起伏的山地上，每一滴都带走一点泥沙并搬到坡下；时间一长，平坦地面被冲出峡谷与分叉河网，山脚堆出冲积扇，点击山坡还能局部来一场暴雨。",
+            "principle": "地形是一张高度图，每颗雨滴按当前位置的地形梯度流向最陡的低处，沿途按侵蚀力带走泥沙，当携带量超过搬运能力或遇到平缓处就按沉积率卸下泥沙；坡度越陡，冲刷越强。为了看清河道，程序还会周期性按 D8 方法计算每个格子向下游汇入的累积水量，把汇流量大的格子画成河网，并与雨滴留下的湿痕叠加。",
+            "howto": "打开页面自动降雨。在画面上点击或拖动可下局部暴雨；按钮可暂停/继续、重置地形、新地形、来一场暴雨、开关等高线、切换配色；滑杆调降雨强度、侵蚀力与沉积率；空格暂停、R 重置、N 换地形、C 开关等高线、H 隐藏面板。",
+            "learn": [
+                  "水力侵蚀 = 雨滴沿坡向下搬运泥沙 + 平缓处沉积",
+                  "侵蚀力与沉积率的平衡决定地形是沟壑还是平原",
+                  "D8 汇流累积把每格水流指向最低邻居，可提取河网"
+            ]
+      },
+      {
+            "id": "sdf_raymarch",
+            "type": "web",
+            "tag": "WebGL 距离场 · 原创",
+            "tags": [
+                  "WebGL",
+                  "3D",
+                  "几何"
+            ],
+            "title": "SDF 光线步进 · 软影雕塑",
+            "desc": "一个由圆环、球体、圆角方块与八面体平滑融合、缓慢自转的发光雕塑，完全靠有符号距离场逐像素步进现算，带软阴影与环境遮蔽；拖动旋转视角、移动指针改变光源方向，可调融合平滑度、光源高度与金属光泽，并切换三套配色。",
+            "url": "web/sdf-raymarch/index.html",
+            "img": "assets/previews/sdf_raymarch.jpg",
+            "icon": "🔮",
+            "intro": "画面中央是一件悬浮在深色台面上的发光雕塑：圆环、球体、圆角方块与八面体被平滑地捏合在一起，缓慢自转，暖色高光顺着曲面流动，脚下落着一圈柔和渐变的影子。整件作品没有加载任何三维模型，每一帧都只靠一个描述「点到表面最近距离」的函数现算出来，拖一下视角就能绕着它观察融合处圆润的接缝。",
+            "principle": "有符号距离场（SDF）用一个函数给出空间中任意一点到最近表面的距离：正值在物体外，负值在内部。圆环、球体、圆角方块与八面体各自有简单的距离公式，再用 smin 平滑并集把它们粘成一个整体——它比普通取最小值多减了一项二次项，融合系数越大，接缝越圆滑。渲染时从相机出发沿视线步进：离表面远就大步走，离得近就小步试探，几十步内即可逼近命中点；命中后用中心差分求法线。软阴影则是从表面点朝光源再走一遍，沿途记录「距离 ÷ 步长」的最小比值，比值越小说明有东西挡住了光；再配合法线朝向与多次采样估算环境遮蔽。",
+            "howto": "打开页面雕塑自动旋转。在画面上按住拖动可旋转视角，移动指针（手机上单指滑动）改变光源方向；滑杆调融合平滑度、光源高度与金属光泽；按钮可暂停/继续、重置与切换三套配色；键盘空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "距离场用函数描述几何体，步进时可以直接按「当前距离」前进",
+                  "smin 平滑并集用二次插值抹圆接缝，融合系数控制粘连程度",
+                  "软阴影靠沿光线记录最小的「距离 ÷ 步长」比值，越小越硬",
+                  "中心差分求法线：同一个距离函数在三个轴向多采两次即可"
+            ]
+      },
+      {
+            "id": "terrain_contours",
+            "type": "web",
+            "tag": "Web 地形等高线 · 原创",
+            "tags": [
+                  "WebGL",
+                  "自然",
+                  "几何"
+            ],
+            "title": "噪声等高线地形",
+            "desc": "由分形值噪声堆出的三维山地，一层层等宽等高线顺坡铺开，水面涨落时岸线漾出细白浪花；拖动旋转、滚轮或双指缩放、双击复位，可调起伏高度、等高线密度、细节层数与旋转速度，还能一键生成新地形并切换三套配色。",
+            "url": "web/terrain-contours/index.html",
+            "img": "assets/previews/terrain_contours.jpg",
+            "icon": "🗺️",
+            "intro": "一片完全由噪声函数堆出来的山地浮在深色水面上，山顶泛着浅色积雪，山谷里积着水，一层层细亮的等高线顺着坡度弯折，像把一张测绘地图披在了三维山体上。按住拖动可以绕着山飞行，水面缓慢涨落，岸线一圈白沫随水波明灭；点一下「新地形」，立刻就能长出另一片从未存在过的山脉。",
+            "principle": "地形是一张 148×148 的高度网格：先在二维坐标上叠加多个倍频的平滑值噪声，每层频率翻倍、振幅减半，得到分形布朗运动式的高度，再由起伏滑杆修整出山头与盆地。顶点位置每帧交给矩阵做透视投影，只把高度数组从 CPU 传上 GPU。等高线并没有单独建模，而是在片元着色器里把高度乘上密度再取小数部分，用 OES_standard_derivatives 的 fwidth 求高度在屏幕上的变化率，从而得到远近都粗细一致的线；若浏览器不支持该扩展，就退回固定宽度的平滑带。水面以下按同一张高度图着色，并在高度接近水位处画出岸线浪花。",
+            "howto": "打开页面山脉自动缓慢旋转。按住拖动旋转视角，滚轮或双指捏合缩放，双击画面复位镜头；滑杆调起伏高度、等高线密度、细节层数与旋转速度；按钮可暂停/继续、重置、新地形与切换三套配色；键盘空格暂停、R 重置、N 换地形、H 隐藏面板。",
+            "learn": [
+                  "分形值噪声：把不同频率的平滑随机按振幅递减叠起来，就有了山脊与山谷",
+                  "fwidth 给出屏幕空间的变化率，让等高线远近都保持差不多的粗细",
+                  "水面与岸线共用同一张高度图，只要比较当前高度与水位就能着色",
+                  "CPU 只更新高度数组、顶点投影交给矩阵，是轻量网格地形的常用分法"
+            ]
+      },
+      {
+            "id": "plasma_lamp",
+            "type": "web",
+            "tag": "Web 着色器 · 原创",
+            "tags": [
+                  "WebGL",
+                  "流体",
+                  "生成艺术"
+            ],
+            "title": "等离子熔岩灯",
+            "desc": "几团发光的熔融等离子在深色玻璃罐里上浮、融合又分开，内部有丝缕状电场纹路流动；移动或拖动指针牵引其中一团熔球，按住不放加热变亮，可调流动速度、熔球大小与色相偏移，并切换三套配色。",
+            "url": "web/plasma-lamp/index.html",
+            "img": "assets/previews/plasma_lamp.jpg",
+            "icon": "🫧",
+            "intro": "几团发光的熔融等离子在深色玻璃罐里缓慢上浮、靠近时融成一团、分开时又各自拉出细颈，内部还有丝缕状的电场纹路在流动。它像一盏会呼吸的熔岩灯：把指针移进去，会有一团熔球跟着你走，按住不放时它会加热变亮、胀大一圈，整盏灯的颜色也能一键换一套。",
+            "principle": "每团熔球都是一个二维圆的有符号距离（到圆心的距离减半径），几团之间用 smin 平滑并集粘合：两团靠近时，等值线自动鼓出光滑的细颈，融合系数越大越黏。位置由几条频率互不相同的正弦（利萨如曲线）驱动，所以升降错落、不会同步。颜色并非简单的纯色，而是先用噪声把坐标扭曲出流动的电场，再叠两层 fbm 噪声取反相高次幂，得到发丝般的亮纹；熔球内部按「深度」从边缘到热核做色带渐变，外面再叠一圈指数衰减的外发光和一条等值线细壳，最后套上椭圆玻璃罐边界，压暗罐外并补一条纵向高光。",
+            "howto": "打开页面熔岩灯自动流动。移动或拖动指针牵引其中一团熔球，按住不放会加热它；滑杆调流动速度、熔球大小与色相偏移；按钮可暂停/继续、重置与切换三套配色；键盘空格暂停、R 重置、H 隐藏面板。手机上单指滑动牵引、按住加热同样有效。",
+            "learn": [
+                  "二维圆的距离场 = 到圆心距离 − 半径，负值区域就是熔球内部",
+                  "利萨如曲线让每团熔球沿不同节奏上下浮动，避免动作整齐划一",
+                  "smin 平滑并集能让两团靠近时自动拉出光滑的细颈",
+                  "对噪声取反相高次幂，可以得到细而亮的丝状纹路"
+            ]
+      },
+      {
+            "id": "polar_kaleidoscope",
+            "type": "web",
+            "tag": "Web 极坐标 · 原创",
+            "tags": [
+                  "WebGL",
+                  "几何",
+                  "生成艺术"
+            ],
+            "title": "极坐标万花筒 · 镜像晶格",
+            "desc": "画面按极坐标折叠成多重镜像对称的花窗晶格，同心环带、花瓣与蕾丝纹路缓缓流动；移动指针挪动花心、按住收紧扭转，滑杆调对称瓣数（2–18）、扭转、缩放与流动速度，四套配色随时切换。",
+            "url": "web/polar-kaleidoscope/index.html",
+            "img": "assets/previews/polar_kaleidoscope.jpg",
+            "icon": "💠",
+            "intro": "一面会实时生长的着色器万花筒：画面以花心为原点，按你选择的瓣数把平面切成等份并镜像折叠，同心环带、花瓣与蕾丝纹路在每一瓣里对称复制，像一块彩绘玻璃花窗缓缓旋转流动。移动指针可以挪动花心，按住不放会让整个图案收紧扭转，滑杆从 2 瓣一直调到 18 瓣，四套配色随时切换。",
+            "principle": "万花筒的核心是把直角坐标换成极坐标 (r, θ)：先用 atan 求出角度，对瓣宽取模，再关于 0 取绝对值做镜像，于是整个平面只剩一个基本扇区需要计算，其余部分都是它的镜像复制。扇区内沿径向叠加几组不同频率的正弦，分别对应环带、花瓣与细密蕾丝，再用 fbm 噪声扰动相位，让纹路像流动一样起伏；色相由这几层按权重混合后送入循环调色板，并在瓣的边界与中轴处补上放射状的金丝亮线。因为每个像素只多算一次取模与绝对值，对称瓣数变化时画面能即时重排，且左右两侧的镜像让穿过瓣边界的线条严丝合缝。",
+            "howto": "打开页面万花筒自动流动。移动或拖动指针可移动花心，按住不放会收紧并扭转图案，松开恢复；滑杆调对称瓣数（2–18）、扭转、缩放与流动速度；按钮可暂停/继续、重置与切换四套配色；键盘空格暂停、R 重置、H 隐藏面板。",
+            "learn": [
+                  "极坐标折叠：角度对瓣宽取模再取绝对值，就得到镜像对称的基本扇区",
+                  "只需计算一个扇区的纹路，其余瓣都是它的镜像复制",
+                  "瓣数变化只是换一个取模周期，画面立刻按新对称性重排",
+                  "把环带、花瓣与噪声按权重混合成色相，再查调色板就能得到彩色玻璃质感"
+            ]
+      },
+      {
+            "id": "galaxy_collision",
             "type": "python",
             "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "星空",
+                  "物理",
+                  "粒子"
+            ],
             "title": "60FPS 双星系引力碰撞模拟",
             "desc": "1200+ 颗恒星受双超大质量黑洞引力摄动拉出壮丽潮汐尾与引力桥，支持鼠标点击生成临时引力奇点。",
             "cmd": "python python/generative/galaxy_collision_tk.py",
-            "icon": "🌌"
+            "img": "assets/previews/galaxy_collision.jpg",
+            "icon": "🌌",
+            "intro": "1200 多颗恒星围绕两个超大质量黑洞旋转，两个星系以偏心轨道相撞后，恒星被潮汐力拉成长长的尾与桥；用鼠标点一下，还能临时放进一个额外的引力奇点扰乱整个系统。",
+            "principle": "两个星系核互相施加引力，恒星作为检验粒子只受两个核与鼠标临时奇点的引力，不做恒星之间的两两计算。加速度用带软化长度 ε=18 的公式 Gm·r/(r²+ε²)^{3/2}，既避免近距离数值爆炸，又能保持 60 帧；每帧更新核的位置、再批量积分所有恒星并记录短尾迹，用颜色区分两个星系。",
+            "howto": "运行脚本打开 1000×720 窗口。鼠标左键点击放置临时引力奇点，右键清除全部临时奇点；空格暂停/继续，R 重新生成不同偏心率的碰撞，C 切换四套星光配色，Esc 或 Q 退出。",
+            "learn": [
+                  "限制性 N 体：恒星只受少数大质量核吸引，复杂度从 O(N²) 降到 O(N)",
+                  "引力软化 ε 防止近距离加速度发散",
+                  "潮汐尾来自星系不同半径处受到的引力差"
+            ]
       },
       {
+            "id": "lorenz_attractor_3d",
             "type": "python",
             "tag": "Python Turtle · 原创",
+            "tags": [
+                  "混沌",
+                  "数学",
+                  "3D"
+            ],
             "title": "3D 洛伦兹奇异吸引子",
             "desc": "基于三维投影与 Runge-Kutta 混沌方程实时绘制蝴蝶翅膀，支持鼠标任意拖拽三维视角与变色。",
             "cmd": "python python/generative/lorenz_attractor_3d.py",
-            "icon": "🦋"
+            "img": "assets/previews/lorenz_attractor_3d.jpg",
+            "icon": "🦋",
+            "intro": "一只紫青渐变的蝴蝶形吸引子在三维空间里缓慢旋转：轨迹永远围绕两个叶片盘旋，却从不重复自己；按 R 给初始状态加一点微小扰动，整条轨道会逐渐跑到另一片翅膀上。",
+            "principle": "洛伦兹方程组取经典参数 σ=10、ρ=28、β=8/3，用步长 0.008 的四阶龙格-库塔法积分，保留约 3200 个采样点实时绘制。三维点先绕 Yaw 轴、再绕 Pitch 轴旋转，按缩放距离做透视投影；轨迹按点序映射到青紫渐变色相，最新点在二维屏幕窗里上色并配合 tracer(0,0) 逐帧重绘。",
+            "howto": "运行脚本打开 Turtle 窗口。鼠标左键拖拽旋转视角，滚轮或 W/S 缩放，空格切换自动旋转，C 切换四种主题，R 加随机微扰重置轨迹，Esc 或 Q 退出。",
+            "learn": [
+                  "洛伦兹方程只有三个变量、两个非线性乘积项",
+                  "RK4 每步算四次斜率，长轨迹也不易漂移",
+                  "微小初值差异指数放大，就是蝴蝶效应"
+            ]
       },
       {
+            "id": "neon_mandala",
             "type": "python",
             "tag": "Python Turtle · 原创",
+            "tags": [
+                  "几何",
+                  "手绘"
+            ],
             "title": "霓虹万花筒神圣几何曼陀罗",
             "desc": "基于 HSV 色彩空间与黄金角螺旋生成的暗黑霓虹几何艺术。",
             "cmd": "python python/generative/neon_mandala_turtle.py",
-            "icon": "🔮"
+            "img": "assets/previews/neon_mandala.jpg",
+            "icon": "🔮",
+            "intro": "一张暗底霓虹曼陀罗由三层图案叠成：外圈是 180 条全光谱的莲瓣旋轮线，中层是 108 个按黄金角排布的小方框组成星网，中心是一枚金色光环；整幅图由 Turtle 一笔一笔绘出。",
+            "principle": "第一层对 180 个方向各画一段半径 120 与半径 80 的圆弧，色相按方向均分；第二层的第 i 个方框放在半径 18√i、角度 i×137.508° 的黄金角位置上，因此方框自然旋成星网；第三层用粗 3 像素的暖金色画半径 42 的圆。所有颜色由 colorsys.hsv_to_rgb 转成 RGB，turtle 关闭自动刷新、每 12 步才 update 一次。",
+            "howto": "运行脚本会弹出 900×900 窗口自动绘制，无需操作；绘制完成后单击窗口即可关闭。绘图过程中想加快可把 screen.tracer 的间隔调大。",
+            "learn": [
+                  "同一段圆弧按不同方向旋转复制，就能得到曼陀罗",
+                  "黄金角 137.508° 让方框不排成放射直线",
+                  "Turtle 的 tracer 批量刷新可大幅提速"
+            ]
       },
       {
+            "id": "starry_fireworks",
             "type": "python",
             "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "节日",
+                  "星空",
+                  "粒子",
+                  "交互"
+            ],
             "title": "60FPS 星空引力交互烟花秀",
             "desc": "纯标准库 Tkinter 物理粒子烟花，支持鼠标点击任意坐标定制发射。",
             "cmd": "python python/generative/starry_fireworks_tk.py",
-            "icon": "🌠"
+            "img": "assets/previews/starry_fireworks.jpg",
+            "icon": "🌠",
+            "intro": "这是纯 Python 标准库的 Tkinter 烟花秀：深蓝星空下不断有礼花升空炸开，星尘拖着点状尾迹受重力下坠；在窗口任意位置点一下，就会朝那个方向发射一枚新烟花。",
+            "principle": "每枚烟花先是一颗上升的火箭，到达目标高度后炸成几十颗星尘。星尘每一帧记录旧位置用于画短尾迹，然后按 vx、vy 更新位置；vx 每帧乘 0.965 模拟空气阻力，vy 同样衰减后再加上 0.095 的重力，寿命耗尽即移除。颜色用 colorsys.hsv_to_rgb 在四套色相区间里随机取值，背景星空只画一次，每帧重绘粒子。",
+            "howto": "运行脚本打开 960×640 窗口。用鼠标左键点击窗口任意位置即可发射烟花，不点也会自动放；关闭窗口或按 Esc 退出。",
+            "learn": [
+                  "把阻力写成每帧速度乘一个小于 1 的系数，简单又稳定",
+                  "先保存旧位置再更新，才能画出星尘的短拖尾",
+                  "HSV 色相加随机扰动，比固定色板更有烟花层次"
+            ]
       },
       {
+            "id": "beating_heart",
             "type": "python",
             "tag": "Python Tkinter",
+            "tags": [
+                  "粒子",
+                  "3D"
+            ],
             "title": "3D 跳动粒子光环爱心",
             "desc": "数千颗粒子按心形参数方程与周期力场呼吸跳动。",
             "cmd": "python python/hearts_and_characters/beating_particle_heart.py",
-            "img": "assets/previews/beating_particle_heart.jpg"
+            "img": "assets/previews/beating_particle_heart.jpg",
+            "intro": "一颗由数千个粉色粒子与细线组成的大爱心在黑色背景上有节律地收缩、扩散，像心跳一样呼吸；轮廓由心形参数方程生成，内部和边缘散布着随缩放漂移的光点。",
+            "principle": "先用心形参数方程在参数 t 上取点，乘放大系数得到爱心轮廓；轮廓点按向心缩放生成内部散点，边缘再按不同概率保留一圈扩散点。每一帧用周期函数改变整体缩放，所有轮廓点与内部点按同一比例向中心收缩或向外膨胀，点与点之间用细线连成网格，因此看起来既像跳动的心又像一张会呼吸的光网。",
+            "howto": "运行脚本会打开 Tkinter 窗口自动播放跳动动画，无需操作；关闭窗口即可退出。",
+            "learn": [
+                  "心形参数方程是最常见的“代码画爱心”起点",
+                  "轮廓向内缩放可填充出内部粒子",
+                  "所有点共用同一缩放因子，整体才会同步呼吸"
+            ]
       },
       {
+            "id": "lotso_bear",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "手绘"
+            ],
             "title": "草莓熊手持玫瑰花",
             "desc": "660+ 行精细贝塞尔圆弧绘制草莓熊与多层渐变玫瑰。",
             "cmd": "python python/hearts_and_characters/lotso_bear_rose.py",
-            "img": "assets/previews/lotso_bear_rose.png"
+            "img": "assets/previews/lotso_bear_rose.png",
+            "intro": "一只粉紫色的草莓熊双手捧着一朵多层渐变玫瑰站在画面中央，圆耳朵、大眼睛、鼻子与蝴蝶结都用大量细密的贝塞尔圆弧勾出，整幅画由六百多行 Turtle 代码一笔一笔画成。",
+            "principle": "作者把角色拆成头部、耳朵、眼睛、鼻子、身体、手臂与玫瑰等部件，每个部件用一组固定圆心的圆弧、圆与直线按先后顺序绘制，本质上是把矢量插画手工翻译成海龟路径。玫瑰花瓣由外到内逐层缩小并变换粉色明度，形成渐变花心；眼球用多层同心弧与高光小圆表现体积。由于没有外部图片，所有曲线都在运行时即时绘制。",
+            "howto": "运行脚本会打开 Turtle 窗口并自动绘制，线条与填色很多，需要耐心等它画完；完成后点击窗口关闭。",
+            "learn": [
+                  "复杂卡通画可拆成部件，每个部件由圆弧和圆组合",
+                  "同心弧 + 高光小圆就能表现眼睛的体积",
+                  "花心由外到内逐层缩小并改变明度，会产生渐层感"
+            ]
       },
       {
+            "id": "floating_hearts",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "手绘",
+                  "粒子"
+            ],
             "title": "满屏浪漫漂浮爱心",
             "desc": "双缓冲帧动画实现多色爱心正弦摇曳上升。",
             "cmd": "python python/hearts_and_characters/floating_hearts.py",
-            "icon": "💗"
+            "img": "assets/previews/floating_hearts.jpg",
+            "icon": "💗",
+            "intro": "48 颗深浅不一的粉紫爱心从屏幕底部缓缓升起，一边上升一边像被微风托着左右摇摆，越出顶部后回到下方重新出发；整个过程由 Turtle 双缓冲逐帧刷新，几乎没有闪烁。",
+            "principle": "每颗爱心有半径、位置、相位、速度与颜色五个属性。上升时 y 每帧增加速度，x 每帧加上 speed·sin(phase)·0.45，相位每帧加 0.08，于是轨迹是一条平滑的蛇形曲线；y 超过 340 就重置到底部并随机换一组参数。爱心轮廓由两段半径 r、圆心角 195° 的圆弧加两条直边拼成，r 在 8 到 16 之间随机。关闭自动刷新后用 turtle.update 整体翻页，再用 ontimer 每 25 毫秒调度下一帧。",
+            "howto": "运行脚本会打开 960×640 的 Turtle 窗口并自动播放；无需任何操作，关闭窗口或按 Esc 结束。想调整数量可改 `hearts = [Heart(True) for _ in range(48)]` 里的 48。",
+            "learn": [
+                  "turtle.tracer(0) + update() 可以把逐笔绘制变成整帧刷新",
+                  "给 x 速度乘 sin(phase) 并让相位递增，就能做出摇摆上升",
+                  "对象越界后重置属性，是粒子循环最简单的方式"
+            ]
       },
       {
+            "id": "night_tree",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "节日",
+                  "手绘"
+            ],
             "title": "黑夜童话装饰圣诞树",
             "desc": "黑底绿树搭配圣诞帽、拐杖糖、圣诞袜与六角雪花。",
             "cmd": "python python/trees/night_decorated_tree.py",
-            "img": "assets/previews/night_decorated_tree.png"
+            "img": "assets/previews/night_decorated_tree.png",
+            "intro": "黑底上一棵绿色圣诞树挂满彩球、星星与彩带，树顶戴着红白圣诞帽，旁边立着拐杖糖、红色圣诞袜与礼物，四周飘着六角雪花，是一幅细节很多的童话夜景。",
+            "principle": "整幅画由一组独立函数拼装：左右枝干函数用循环与角度递归画出层层树冠，位置变换函数把海龟搬到指定坐标再作画；星星用多次转向的折线画出尖角，雪花用六条等长分支加小叉构成；圣诞帽由半圆帽檐与三角形帽身组成，拐杖糖用半圆弧接直线，彩带与彩球则由重复的圆弧和实心圆点排列而成。各元素按背景、树、挂饰、雪花的顺序叠放。",
+            "howto": "运行脚本会打开 Turtle 窗口自动绘制整幅场景，等待绘制完成即可；点击窗口关闭。",
+            "learn": [
+                  "复杂 Turtle 作品可以拆成星星、雪花、帽子等独立函数",
+                  "先画背景和大件、后画小饰物，层次才正确",
+                  "用位置变换函数复用同一套画法，可以摆出多个装饰"
+            ]
       },
       {
+            "id": "fractal_tree",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "分形",
+                  "节日"
+            ],
             "title": "经典分形彩灯落雪圣诞树",
             "desc": "递归分形树冠随机点缀彩灯与漫天六角雪花。",
             "cmd": "python python/trees/fractal_christmas_tree.py",
-            "img": "assets/previews/fractal_christmas_tree.jpg"
+            "img": "assets/previews/fractal_christmas_tree.jpg",
+            "intro": "一棵经典的递归分形圣诞树在夜色里展开，主干分成两条越来越细的枝，枝梢随机挂上红、黄、绿、蓝的彩灯；树下的白色小装饰与漫天六角雪花一起构成节日场景。",
+            "principle": "画树函数接收枝长与画笔，先向前画一段，再按固定分叉角左右各递归一次，枝长按比例缩短，直到长度小于阈值停止；每层都重新设置画笔粗细与颜色。彩灯函数在抽样到的枝段端点画实心圆，颜色从预设色板随机挑选；雪花函数先画中心点，再用 60° 旋转循环画六条等长分支，形成六角对称，并随机撒在画布四周。",
+            "howto": "运行脚本会打开 Turtle 窗口自动绘制，等树与雪花画完即可欣赏；关闭窗口或按 Esc 退出。建议不要中途频繁最小化窗口，否则 Turtle 刷新会变慢。",
+            "learn": [
+                  "递归画树 = 画一段 + 左右各递归一次 + 长度缩短",
+                  "把基准情形设在长度阈值，递归才不会无限进行",
+                  "画雪花时用 60° 旋转循环，自然得到六重对称"
+            ]
       },
       {
+            "id": "pink_ribbon_tree",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "节日",
+                  "手绘"
+            ],
             "title": "少女粉蝴蝶结圣诞树",
             "desc": "粉色系波浪树冠搭配大小蝴蝶结与星星挂饰。",
             "cmd": "python python/trees/pink_ribbon_tree.py",
-            "img": "assets/previews/pink_ribbon_tree.jpg"
+            "img": "assets/previews/pink_ribbon_tree.jpg",
+            "intro": "一棵粉色系的圣诞树由层层波浪形树冠堆成，像蓬松的裙摆；树上缀满大大小小的粉色蝴蝶结、金色星星与垂坠的珠链，整体是柔和的少女风节日贺图。",
+            "principle": "波浪树冠用多段互相咬合的圆弧或贝塞尔曲线逐层收窄，层与层之间用渐浅的粉色区分受光；蝴蝶结由左右两个对称的环与中间结点组成，按缩放参数复用成大小不同的装饰并随机分布；珠链与彩带由小圆点沿弧线等距排列，星星则由固定角度的折线闭合填充。脚本把绘制过程拆成许多小函数，按从后到前、从大到小的顺序调用。",
+            "howto": "运行脚本会打开 Turtle 窗口并自动绘制，线条较多需要等它画完；绘制期间不要连续点击窗口，画完后单击即可关闭。",
+            "learn": [
+                  "波浪轮廓可以用连续反向圆弧拼出来",
+                  "把蝴蝶结写成带缩放的函数，就能重复摆出大小变化",
+                  "装饰物围绕树冠轮廓分布，画面才不显得散乱"
+            ]
       },
       {
+            "id": "sakura_tree",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "分形",
+                  "自然"
+            ],
             "title": "动态分形樱花落花树",
             "desc": "随机分形树干生长与珊瑚粉花瓣飘落。",
             "cmd": "python python/trees/sakura_fractal_tree.py",
-            "icon": "🌸"
+            "img": "assets/previews/sakura_tree.jpg",
+            "icon": "🌸",
+            "intro": "一棵由随机递归长成的樱花树在暖色背景上舒展枝干，靠近末端的枝条会随机变成浅珊瑚色或雪白色，枝梢点缀着 180 片飘落的花瓣。",
+            "principle": "递归函数从初始枝长 62 开始：当枝长大于 3 时，先按枝长决定画笔颜色与粗细，再向前画一段；随后取两个 0 到 1.5 的随机数，分别决定右转与左转的角度和下一次缩短的长度，递归画左右两枝，最后抬笔退回原处。枝长进入 8 到 12 时用浅珊瑚色，更小时混入雪白，模拟花团；花瓣函数随机选一个方向前进、左右偏移后落下一个浅珊瑚色小点，重复 180 次。",
+            "howto": "运行脚本会打开 860×680 窗口并自动绘制，每次运行因随机数不同而长出不同树形，点击窗口可关闭。",
+            "learn": [
+                  "把分支角与缩短量写成随机数，树形每次都独一无二",
+                  "按剩余枝长改变颜色，可以在同一个递归里画出树干与花",
+                  "花瓣只是随机位移后的圆点，不需要复杂绘制"
+            ]
       },
       {
+            "id": "love_tree",
             "type": "python",
             "tag": "Python Turtle",
+            "tags": [
+                  "分形",
+                  "手绘"
+            ],
             "title": "浪漫爱心叶片分形树",
             "desc": "递归分形枝干末端绽放满树粉红爱心叶片。",
             "cmd": "python python/trees/love_heart_tree.py",
-            "icon": "🌳"
+            "img": "assets/previews/love_tree.jpg",
+            "icon": "🌳",
+            "intro": "一棵褐色分形树的枝梢长出红边粉心的爱心叶片，每颗爱心中央还写着一个小小的「爱」字；树干与分枝的角度、长度都带随机性，整棵树没有两枝完全相同。",
+            "principle": "主树干先画一段 60 像素的粗枝，再调用递归：剩余枝长大于 5 时继续生长；小于 20 的细枝改画绿色，并在枝梢调用画爱心函数。爱心由左转 140°、前进 22 像素、转 120° 并各用一段 20 步的小圆弧闭合而成，红边粉底，写完字后复位。较粗的枝干每次随机右转 15° 到 45°，再各自缩短 12 到 16 像素递归，最后左转同样角度、退回原处。",
+            "howto": "运行脚本会打开 Turtle 窗口并自动绘制，耐心等枝梢的爱心与「爱」字全部画完；绘制结束后点击窗口关闭。",
+            "learn": [
+                  "分形树不必每次缩放到相同长度，随机缩短量更自然",
+                  "把画爱心的函数放在递归边界，枝梢就会“开花”",
+                  "Turtle 画闭合填充图形时，画完要复位朝向再退回"
+            ]
       },
       {
+            "id": "tesseract_4d",
             "type": "python",
             "tag": "Python Turtle · 原创",
+            "tags": [
+                  "几何",
+                  "3D",
+                  "数学"
+            ],
             "title": "4D 超立方体四维投影翻转",
             "desc": "16 顶点 32 边四维几何体，在 XW/YW/ZW 四维平面旋转并实时透视投影至 3D 与 2D，呈现内外交替折叠的高维视觉奇观。支持 3D 自由拖拽视角与多套霓虹色系。",
             "cmd": "python python/generative/tesseract_4d_turtle.py",
-            "icon": "🧊"
+            "img": "assets/previews/tesseract_4d.jpg",
+            "icon": "🧊",
+            "intro": "16 个顶点、32 条棱的四维超立方体在 XW、YW、ZW 与三维平面里同时旋转，先从四维透视到三维，再投影到屏幕；第四维坐标越大的顶点越亮越偏暖，棱色由青到紫渐变。",
+            "principle": "四维超立方体的 16 个顶点坐标各取 ±1，每个顶点沿 4 个坐标轴各连一条棱，共 32 条边。旋转是在四个平面上的二维旋转矩阵：先在 XW、YW、ZW 三个含第四维的平面上转，再叠加普通三维旋转。之后两次透视除法分别除以 (2.9−w) 和 (4.2−z)，投影到平面；棱按两端点平均 w 分桶，用青→紫→玫红的色相与发光叠加。",
+            "howto": "直接运行脚本会打开 Turtle 窗口自动翻转；鼠标左键拖拽旋转视角，滚轮或 W/S 缩放，空格暂停自动翻转，数字 1–4 切换 XW/YW/ZW/XY 旋转平面，C 换配色，R 重置，Esc/Q 退出。",
+            "learn": [
+                  "四维超立方体 = 16 顶点、32 棱、每顶点连 4 条棱",
+                  "四维旋转发生在成对的坐标平面里，如 XW 平面",
+                  "两次透视除法分别完成 4D→3D 与 3D→2D",
+                  "用第四维坐标 w 做颜色映射，能“看见”第四维"
+            ]
+      },
+      {
+            "id": "fourier_wave",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "数学",
+                  "波动"
+            ],
+            "title": "傅里叶波形合成器",
+            "desc": "用旋转圆（均轮+本轮）逐项叠加正弦谐波，现场“拼”出方波、锯齿波与三角波；谐波数量、播放速度与缩放可调，实时显示与理想波形的 RMS 误差，空格暂停、R 重置。",
+            "cmd": "python python/generative/fourier_wave_synth.py",
+            "img": "assets/previews/fourier_wave.jpg",
+            "icon": "🌊",
+            "intro": "一串首尾相接的铜色旋转圆链在窗口左侧缓缓转动，链末端实时“画”出方波、锯齿波或三角波，右侧与理想波形逐点对照并显示 RMS 误差；谐波数量从 1 加到 31，跳变边缘会越来越陡。",
+            "principle": "每种波形的谐波系数都由解析公式直接给出：方波只取奇数项 4/(πn)，锯齿波取全部项 2/(πn)·(-1)ⁿ⁺¹，三角波只取奇数项 8/(π²n²)。第 n 项画成一个半径 a_n、角速度为 n 倍的圆，角度为 2πnt+φ_n，把各圆末端依次相连，链末端轨迹就是这些正弦波的叠加。程序按当前相位重算合成波形与理想波形两组采样点，并把两者之差的均方根作为 RMS 误差显示在画面上。",
+            "howto": "运行脚本打开窗口。顶部按钮切换方波、锯齿波、三角波；滑杆调谐波数量（1–31）、播放速度与缩放；空格暂停/继续，R 重置相位；关闭窗口退出。",
+            "learn": [
+                  "周期波形可以写成不同频率正弦波的加权和",
+                  "方波只含奇次谐波；三角波系数按 1/n² 衰减，所以收敛最快",
+                  "旋转圆链的末端轨迹，就是傅里叶级数的几何图像",
+                  "项数越多 RMS 误差越小，但跳变处仍会留下吉布斯过冲"
+            ]
+      },
+      {
+            "id": "life_game",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "元胞自动机",
+                  "交互"
+            ],
+            "title": "康威生命游戏（可点击编辑）",
+            "desc": "可点击编辑的康威生命游戏：鼠标点击或拖动切换格子生死，内置滑翔机、轻型飞船、脉冲星、滑翔机枪、橡果与随机图案，细胞按存活年龄由青转金，格子大小与推演速度可调。",
+            "cmd": "python python/generative/life_game_tk.py",
+            "img": "assets/previews/life_game.jpg",
+            "icon": "🧬",
+            "intro": "康威生命游戏在一个可编辑的网格上逐代演化：每个细胞看周围八个邻居，活细胞太孤单或太拥挤会死亡，死细胞恰好有三个邻居时复活；活细胞按存活年龄由青转金，还能一键放出滑翔机枪、脉冲星与橡果。",
+            "principle": "每一代对每个细胞统计八邻域存活数：活细胞在邻居数为 2 或 3 时继续存活，死细胞在邻居数恰为 3 时出生，其余情况死亡。所有细胞同步更新，不能边算边改。每个活细胞还记录连续存活代数，着色时按年龄在青色到金色之间插值；演化只在当前活细胞的邻域内统计，避免遍历整张网格。",
+            "howto": "运行脚本打开窗口。底部按钮选择滑翔机枪、脉冲星、滑翔机、轻型飞船、橡果或随机图案；左键点击或拖动可切换格子生死；滑杆调速度与格子尺寸；空格暂停/继续，R 重放当前图案，N 单步推演，Esc 退出。",
+            "learn": [
+                  "生命游戏是同步更新的二维元胞自动机",
+                  "B3/S23 规则：三个邻居出生，两或三个邻居存活",
+                  "滑翔机与脉冲星是验证演化规则的标准图案"
+            ]
+      },
+      {
+            "id": "maze_solver",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "算法",
+                  "交互"
+            ],
+            "title": "迷宫生成与求解动画",
+            "desc": "随机化深度优先“凿墙”逐格生成完美迷宫，再由 BFS 搜索波前铺开、点亮最短路径；列数与速度可调，可暂停、换新迷宫或重放求解。",
+            "cmd": "python python/generative/maze_solver_tk.py",
+            "img": "assets/previews/maze_solver.jpg",
+            "icon": "🌀",
+            "intro": "程序先用随机化深度优先“凿墙”挖出一座没有环的完美迷宫，再用 BFS 从入口向外铺开一层层搜索波前，最后沿着最短路径点亮整条路线；可以调列数、速度和暂停。",
+            "principle": "生成阶段把每个格子看作带四面墙的房间，用栈做深度优先搜索：随机挑一个未访问邻居，拆掉两格之间的墙并前进，走不通就回溯，最终所有格子连通且恰好是一棵树。求解阶段从起点做广度优先，队列逐层扩展，每个格子记录第一次到达它的前驱；到达终点后沿前驱倒推得到无权图下的最短路径，BFS 波前与最终路径以不同颜色叠加。",
+            "howto": "运行脚本打开窗口。按钮可暂停/继续、重放求解、新迷宫；滑杆调列数（19–55）与每帧速度（1–40 步）；空格暂停、R 重放/重置、Esc 退出。",
+            "learn": [
+                  "随机化 DFS 凿墙生成的是无环完美迷宫，任意两格路径唯一",
+                  "BFS 按层扩展，第一次到达终点即是最短路径",
+                  "用前驱数组回溯路径，比在搜索时存整条路径更省内存"
+            ]
+      },
+      {
+            "id": "bezier_curve",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "几何",
+                  "数学",
+                  "交互"
+            ],
+            "title": "贝塞尔曲线构造（de Casteljau）",
+            "desc": "拖动 3–8 个控制点，实时观看 de Casteljau 逐层线性插值的构造过程与整条贝塞尔曲线；控制点数、速度与参数 t 可调，空格暂停、R 重置。",
+            "cmd": "python python/generative/bezier_curve_tk.py",
+            "img": "assets/previews/bezier_curve.jpg",
+            "icon": "✒️",
+            "intro": "拖动 3 到 8 个控制点，曲线会实时改变形状；同时画面上用不同颜色画出 de Casteljau 的每一层构造：相邻控制点按参数 t 做线性插值，点越来越少，最后剩下的那个点就是贝塞尔曲线上的 B(t)。",
+            "principle": "de Casteljau 算法从原始控制点开始，每一层把相邻两点 P_i、P_{i+1} 按 (1−t, t) 线性插值成新点，点数减一，重复到只剩一个点。这个点对任意 t 都落在伯恩斯坦基函数定义的 n−1 次贝塞尔曲线上；t 从 0 到 1 扫过就画出整条曲线。因为每一层都是上一层的凸组合，曲线永远落在控制点凸包内，且必经过首尾两个控制点。",
+            "howto": "运行脚本打开窗口。左键拖动任意控制点改形状；滑杆调控制点数（3–8）、速度与参数 t；按钮可暂停/继续、重置、随机控制点；空格暂停/继续、R 重置、Esc 退出。",
+            "learn": [
+                  "de Casteljau 逐层线性插值，本质是反复做凸组合",
+                  "曲线一定在控制点凸包内，并经过首尾控制点",
+                  "t 既用于构造曲线上的点，也用于逐帧扫描整条曲线"
+            ]
+      },
+      {
+            "id": "kepler_orbit",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "星空",
+                  "物理",
+                  "数学"
+            ],
+            "title": "开普勒行星轨道与等面积定律",
+            "desc": "牛顿迭代求解开普勒方程驱动行星沿椭圆轨道运动，把一圈按时间等分成扇形直观展示等面积定律；离心率与速度可调，近日点飞快、远日点变慢一目了然。",
+            "cmd": "python python/generative/kepler_orbit_tk.py",
+            "img": "assets/previews/kepler_orbit.jpg",
+            "icon": "🪐",
+            "intro": "一颗行星沿椭圆轨道绕恒星运行，近日点飞快、远日点变慢；一整圈被按时间等分成 28 个扇形，每个扇形面积完全相同，直观展示开普勒第二定律。",
+            "principle": "给定偏近点角 E，用牛顿迭代解超越方程 M=E−e·sinE，得到时间对应的真实位置；再按椭圆参数式转成坐标。每过相等的时间 Δt，就记录行星与恒星连线扫过的扇形并算面积，所有扇形面积相等。屏幕上同时显示离心率、周期、极径与速度，方便与活力公式对照。",
+            "howto": "运行脚本打开窗口。底部按钮可暂停/继续、重置，并开关等面积扇形；滑杆调离心率 e 与速度；空格暂停、R 重置、Esc 退出。",
+            "learn": [
+                  "开普勒方程 M=E−e·sinE 需要用迭代数值求解",
+                  "相等时间扫过相等面积，就是角动量守恒的几何表达",
+                  "e 越大椭圆越扁，近日点与远日点速度差越明显"
+            ]
+      },
+      {
+            "id": "spring_wave",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "物理",
+                  "波动",
+                  "交互"
+            ],
+            "title": "弹簧质点波动机",
+            "desc": "一串由弹簧相连的质点，用离散波动方程实时演化：脉冲、双脉冲对撞、驻波或点击画布拨弦，行波在固定端反弹；张力、阻尼与质点数可调，并实时显示动能与势能。",
+            "cmd": "python python/generative/spring_wave_tk.py",
+            "img": "assets/previews/spring_wave.jpg",
+            "icon": "〰️",
+            "intro": "一串由弹簧相连的质点在竖直方向振动，像素化的弦线上同时画出每个质点的速度色标，底部实时显示动能、势能与总能量；可发射单脉冲、双脉冲对撞或形成驻波。",
+            "principle": "每个质点只受左右两根弹簧的拉力，离散波动方程 a_i=k(y_{i-1}−2y_i+y_{i+1}) 减去阻尼项，用辛欧拉或 Verlet 方式逐帧推进；固定两端则行波在边界反射。动能按 ½mv²、势能按 ½k(相邻位移差)² 实时累计，无阻尼时总能量近似守恒，阻尼打开后总能量单调下降。",
+            "howto": "运行脚本打开窗口。底部滑杆调张力、阻尼与质点数，按钮选择脉冲、双脉冲对撞、驻波或暂停/重置；在画布上点击可把该处向下或向上拨动；空格暂停、R 重置、Esc 退出。",
+            "learn": [
+                  "离散波动方程就是每个质点被左右邻居的位移差拉动",
+                  "固定端会反射行波并反相，可形成驻波",
+                  "对比动能、势能与总能量可检查数值是否守恒"
+            ]
       }
 ];
+  </script>
+  <script>
+  (() => {
+    "use strict";
+    const C = window.GalleryCore;
+    const FAV_KEY = "vag.favorites.v1";
+    const THEME_KEY = "vag.theme.v1";
+    const THEME_MODES = ["system", "light", "dark"];
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const grid = document.getElementById("grid");
-    const modal = document.getElementById("modal");
-    const modalFrame = document.getElementById("modalFrame");
-    const modalTitle = document.getElementById("modalTitle");
-    const modalNewTab = document.getElementById("modalNewTab");
+    // ---------- 本地存储：不可用（隐私模式 / 被禁用）时自动降级为内存，不报错 ----------
+    const store = (() => {
+      let ok = false;
+      try {
+        const k = "__vag_probe__";
+        localStorage.setItem(k, "1");
+        localStorage.removeItem(k);
+        ok = true;
+      } catch (e) { ok = false; }
+      const mem = new Map();
+      return {
+        persistent: ok,
+        get(k) { if (ok) { try { return localStorage.getItem(k); } catch (e) { /* 降级 */ } } return mem.has(k) ? mem.get(k) : null; },
+        set(k, v) { mem.set(k, v); if (ok) { try { localStorage.setItem(k, v); return true; } catch (e) { /* 降级 */ } } return false; },
+        remove(k) { mem.delete(k); if (ok) { try { localStorage.removeItem(k); } catch (e) { /* 降级 */ } } }
+      };
+    })();
 
-    function renderCards(filter = "all") {
-      grid.innerHTML = "";
-      ITEMS.filter(it => filter === "all" || it.type === filter).forEach(it => {
-        const card = document.createElement("article");
-        card.className = "card";
-        const media = it.img
-          ? `<img src="${it.img}" alt="${it.title}" loading="lazy" />`
-          : `<div class="placeholder">${it.icon || "✨"}</div>`;
-        const action = it.type === "web"
-          ? `<button class="btn btn-primary" data-url="${it.url}" data-title="${it.title}">▶ 在线预览</button><a class="btn" style="color:#94a3b8" href="${it.url}" target="_blank">全屏 ↗</a>`
-          : `<div class="btn-ghost" title="${it.cmd}">$ ${it.cmd}</div>`;
-        card.innerHTML = `
-          <div class="thumb">${media}<span class="tag">${it.tag}</span></div>
-          <div class="body">
-            <h3>${it.title}</h3>
-            <p>${it.desc}</p>
-            <div class="actions">${action}</div>
-          </div>`;
-        grid.appendChild(card);
+    const state = {
+      type: "all",
+      tags: [],
+      query: "",
+      sort: "default",
+      favOnly: false,
+      favorites: C.knownFavorites(C.parseFavStore(store.get(FAV_KEY)), ITEMS)
+    };
+    let themeMode = THEME_MODES.includes(store.get(THEME_KEY)) ? store.get(THEME_KEY) : "system";
+    let visible = [];
+    let modalItem = null;
+    let lastFocus = null;
+    let toastTimer = 0;
+    let suppressHash = false;
+
+    const $ = (id) => document.getElementById(id);
+    const root = document.documentElement;
+    const grid = $("grid");
+    const modal = $("modal");
+    const modalBox = $("modalBox");
+    const modalMedia = $("modalMedia");
+    const searchInput = $("search");
+    const sortSelect = $("sort");
+    const tagbar = $("tagbar");
+    const favOnlyBtn = $("favOnly");
+    const themeBtn = $("themeBtn");
+    const clearBtn = $("clearAll");
+    const resultCount = $("resultCount");
+    const toastEl = $("toast");
+    const typeButtons = [...document.querySelectorAll(".segmented button[data-filter]")];
+
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const typeLabel = (it) => (it.type === "web" ? "Web 在线交互" : "Python 桌面动画");
+    const isFav = (id) => state.favorites.includes(id);
+
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    // ---------- 收藏 ----------
+    function saveFavorites() {
+      const ok = store.set(FAV_KEY, C.serializeFavStore(state.favorites));
+      return ok || !store.persistent;
+    }
+    function toggleFavorite(id) {
+      state.favorites = C.toggleInList(state.favorites, id);
+      saveFavorites();
+      const on = isFav(id);
+      if (store.persistent) toast(on ? "已收藏，可在“只看收藏”里找到" : "已取消收藏");
+      else toast(on ? "已收藏（当前浏览器禁用了本地存储，仅本次有效）" : "已取消收藏");
+      render({ keepFocusOn: `[data-fav="${CSS.escape(id)}"]` });
+      if (modalItem && modalItem.id === id) syncModalFav();
+    }
+
+    // ---------- 主题 ----------
+    function applyTheme() {
+      if (themeMode === "system") {
+        delete root.dataset.theme;
+        store.remove(THEME_KEY);
+      } else {
+        root.dataset.theme = themeMode;
+        store.set(THEME_KEY, themeMode);
+      }
+      updateThemeBtn();
+    }
+    const themeLabel = () => (themeMode === "system" ? "跟随系统" : themeMode === "light" ? "浅色" : "深色");
+    function updateThemeBtn() {
+      const icon = themeMode === "system" ? "◐" : themeMode === "light" ? "☀" : "☾";
+      themeBtn.textContent = `${icon} ${themeLabel()}`;
+      themeBtn.setAttribute("aria-label", `主题：${themeLabel()}，点击切换`);
+    }
+
+    // ---------- 渲染 ----------
+    function cardHtml(it, idx) {
+      const num = C.findIndexById(ITEMS, it.id) + 1;
+      const fav = isFav(it.id);
+      const media = `<div class="placeholder" aria-hidden="true">${esc(it.icon || "✨")}</div>` +
+        (it.img ? `<img src="${esc(it.img)}" alt="${esc(it.title)} 预览图" loading="lazy" decoding="async" onerror="this.parentNode.classList.add('noimg')" />` : "");
+      const tags = (it.tags || []).map((t) => `<span class="mini-tag">${esc(t)}</span>`).join("");
+      const foot = it.type === "web"
+        ? `<button class="btn primary" type="button" data-open="${esc(it.id)}">查看详情</button><a class="btn ghost" href="${esc(it.url)}" target="_blank" rel="noopener">全屏 ↗</a>${it.repo ? `<a class="btn repo" href="${esc(it.repo)}" target="_blank" rel="noopener" title="${esc(it.repoLabel || "")}">原作仓库 ↗</a>` : ""}`
+        : `<button class="btn primary" type="button" data-open="${esc(it.id)}">查看详情</button><span class="mini-tag">${esc(it.tag || "Python")}</span>`;
+      return `
+        <article class="card" tabindex="0" data-id="${esc(it.id)}" aria-labelledby="card-title-${idx}">
+          <div class="thumb ${it.img ? "" : "noimg"}">${media}
+            <span class="no" aria-hidden="true">No.${pad2(num)}</span>
+            <button class="star" type="button" data-fav="${esc(it.id)}" aria-pressed="${fav}" aria-label="${fav ? "取消收藏" : "收藏"}：${esc(it.title)}" title="${fav ? "取消收藏" : "收藏"}">${fav ? "★" : "☆"}</button>
+          </div>
+          <div class="card-body">
+            <div class="card-meta"><span class="type-chip ${it.type}">${it.type === "web" ? "WEB" : "PY"}</span><span class="cat">${esc(it.tag || "")}</span></div>
+            <h3 id="card-title-${idx}">${esc(it.title)}</h3>
+            <p class="desc">${esc(it.desc)}</p>
+            <div class="card-tags">${tags}</div>
+            <div class="card-foot">${foot}</div>
+          </div>
+        </article>`;
+    }
+
+    function renderTagbar() {
+      const counts = Object.fromEntries(C.tagCounts(ITEMS, state).map((r) => [r.tag, r.count]));
+      const order = C.allTags(ITEMS).sort((a, b) => (counts[b] || 0) - (counts[a] || 0) || a.localeCompare(b, "zh-Hans-CN"));
+      const frag = document.createDocumentFragment();
+      order.forEach((tag) => {
+        const n = counts[tag] || 0;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip" + (n === 0 && !state.tags.includes(tag) ? " zero" : "");
+        btn.dataset.tag = tag;
+        btn.setAttribute("aria-pressed", String(state.tags.includes(tag)));
+        btn.setAttribute("aria-label", `标签 ${tag}，${n} 件作品`);
+        const label = document.createElement("span");
+        label.textContent = tag;
+        const num = document.createElement("span");
+        num.className = "n";
+        num.textContent = n;
+        btn.append(label, num);
+        frag.appendChild(btn);
+      });
+      tagbar.replaceChildren(frag);
+    }
+
+    function render(opts = {}) {
+      visible = C.visibleItems(ITEMS, state);
+      grid.innerHTML = visible.length
+        ? visible.map(cardHtml).join("")
+        : emptyHtml();
+
+      // 计数与控件状态
+      const total = ITEMS.length;
+      const webN = ITEMS.filter((i) => i.type === "web").length;
+      const pyN = total - webN;
+      $("statWeb").textContent = webN;
+      $("statPython").textContent = pyN;
+      $("statFav").textContent = state.favorites.length;
+      typeButtons.forEach((b) => {
+        const on = b.dataset.filter === state.type;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+      favOnlyBtn.setAttribute("aria-pressed", String(state.favOnly));
+      $("favCount").textContent = state.favorites.length;
+      clearBtn.hidden = !C.hasActiveFilters(state);
+      sortSelect.value = state.sort;
+      updateThemeBtn();
+
+      const conds = [];
+      if (state.type !== "all") conds.push(state.type === "web" ? "Web" : "Python");
+      if (state.tags.length) conds.push("标签 " + state.tags.join(" + "));
+      if (C.normalizeQuery(state.query)) conds.push(`搜索“${state.query.trim()}”`);
+      if (state.favOnly) conds.push("只看收藏");
+      resultCount.innerHTML = `显示 <strong>${visible.length}</strong> / ${total} 件` + (conds.length ? ` · 已选：${esc(conds.join(" · "))}` : "");
+      renderTagbar();
+
+      // 正在“只看收藏”时取消了最后一件收藏 → 给出空状态即可，不自动关闭
+      if (opts.keepFocusOn) {
+        const el = grid.querySelector(opts.keepFocusOn);
+        if (el) el.focus({ preventScroll: true });
+      }
+      if (modalItem && !modal.hidden) {
+        const idx = visible.findIndex((i) => i.id === modalItem.id);
+        $("modalPos").textContent = idx === -1 ? "不在当前筛选结果中" : `${idx + 1} / ${visible.length}`;
+      }
+    }
+
+    function emptyHtml() {
+      const q = state.query.trim();
+      if (state.favOnly && state.favorites.length === 0) {
+        return `<div class="empty"><span class="big">☆</span><strong>还没有收藏的作品</strong><p>点任意卡片右上角的星标，就能把它收进这里。收藏会保存在这台设备的浏览器里。</p><button class="btn primary" type="button" data-action="clear">查看全部作品</button></div>`;
+      }
+      if (state.favOnly) {
+        return `<div class="empty"><span class="big">☆</span><strong>收藏里没有符合当前条件的作品</strong><p>已收藏 ${state.favorites.length} 件，但都被类型、标签或搜索条件排除了。清空条件就能看到它们。</p><button class="btn primary" type="button" data-action="clear">清空筛选</button></div>`;
+      }
+      const what = q ? `“${esc(q)}”` : "当前条件";
+      return `<div class="empty"><span class="big">⌕</span><strong>没有找到匹配 ${what} 的作品</strong><p>换个关键词，或者减少一个标签 / 类型条件再试试。</p><button class="btn primary" type="button" data-action="clear">清空筛选</button></div>`;
+    }
+
+    function clearAll() {
+      const sort = state.sort;
+      state.type = "all"; state.tags = []; state.query = ""; state.favOnly = false; state.sort = sort;
+      searchInput.value = "";
+      render();
+    }
+
+    // ---------- 详情弹窗 ----------
+    function pickItemArray() {
+      // 上一件 / 下一件优先走当前可见列表；当前作品被筛掉时退回完整目录
+      return modalItem && visible.some((i) => i.id === modalItem.id) ? visible : ITEMS;
+    }
+
+    function fillFacts(it) {
+      const rows = [];
+      rows.push(["类型", typeLabel(it)]);
+      rows.push(["主题", esc(it.tag || "—")]);
+      if (it.tags && it.tags.length) rows.push(["标签", it.tags.map((t) => esc(t)).join("、")]);
+      if (it.type === "web") {
+        rows.push(["位置", `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.url)}</a>`]);
+        if (it.repo) rows.push(["原作者", `<a href="${esc(it.repo)}" target="_blank" rel="noopener">${esc(it.repoLabel || it.repo)}</a>`]);
+      } else {
+        rows.push(["位置", `<code>${esc(it.rel || it.cmd)}</code>`]);
+      }
+      rows.push(["分享链接", `<code>${esc(shareLink(it))}</code>`]);
+      $("modalFacts").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+    }
+
+    // 分享链接：带 ?work=作品id，同时保留 #作品id 以兼容旧哈希定位
+    const shareLink = (it) => C.shareUrl(location.href.split("#")[0].split("?")[0], "", it ? it.id : "");
+
+    // 第 5 轮：介绍 / 技术原理 / 操作说明 / 学习要点（字段随 ITEMS 嵌入，缺哪块就隐藏哪块）
+    function fillContent(it) {
+      const blocks = [
+        ["mcIntroBlock", "modalIntro", it.intro],
+        ["mcPrincipleBlock", "modalPrinciple", it.principle],
+        ["mcHowtoBlock", "modalHowto", it.howto],
+      ];
+      let any = false;
+      blocks.forEach(([blockId, textId, value]) => {
+        const text = (value || "").trim();
+        $(textId).textContent = text;
+        $(blockId).hidden = !text;
+        if (text) any = true;
+      });
+      const points = Array.isArray(it.learn) ? it.learn.filter((s) => typeof s === "string" && s.trim()) : [];
+      $("modalLearn").innerHTML = points.map((s) => `<li>${esc(s)}</li>`).join("");
+      $("mcLearnBlock").hidden = points.length === 0;
+      if (points.length) any = true;
+      $("modalContent").hidden = !any;
+    }
+
+    function syncModalFav() {
+      if (!modalItem) return;
+      const on = isFav(modalItem.id);
+      const btn = $("modalFav");
+      btn.textContent = on ? "★ 已收藏" : "☆ 收藏";
+      btn.setAttribute("aria-pressed", String(on));
+    }
+
+    function stopIframe() {
+      $("modalFrame").src = "about:blank";
+      $("modalFrame").hidden = true;
+      modalMedia.classList.remove("running");
+      $("modalRun").textContent = "▶ 在线运行";
+    }
+
+    function populateModal(it) {
+      const num = C.findIndexById(ITEMS, it.id) + 1;
+      $("modalKicker").textContent = `${typeLabel(it)} · No.${pad2(num)}`;
+      $("modalTitle").textContent = it.title;
+      $("modalDesc").textContent = it.desc;
+      $("modalTags").innerHTML = (it.tags || []).map((t) => `<span class="mini-tag">${esc(t)}</span>`).join("");
+      fillContent(it);
+      fillFacts(it);
+
+      const img = $("modalImg");
+      modalMedia.classList.toggle("noimg", !it.img);
+      if (it.img) { img.src = it.img; img.alt = `${it.title} 预览图`; } else { img.removeAttribute("src"); img.alt = ""; }
+      img.onerror = () => modalMedia.classList.add("noimg");
+      $("modalPlaceholder").textContent = it.icon || "✨";
+
+      const isWeb = it.type === "web";
+      $("modalRun").hidden = !isWeb;
+      $("modalNewTab").hidden = !isWeb;
+      if (isWeb) $("modalNewTab").href = it.url;
+      $("modalCmdRow").hidden = isWeb;
+      if (!isWeb) $("modalCmd").textContent = it.cmd || "";
+      stopIframe();
+      syncModalFav();
+
+      const arr = pickItemArray();
+      const idx = arr.findIndex((i) => i.id === it.id);
+      $("modalPos").textContent = idx === -1 ? "" : `${idx + 1} / ${arr.length}`;
+    }
+
+    function openModal(id, opts = {}) {
+      const it = ITEMS.find((i) => i.id === id);
+      if (!it) return;
+      if (!opts.fromHistory) lastFocus = opts.trigger || document.activeElement;
+      modalItem = it;
+      // 若当前筛选把目标作品隐藏了，先清掉挡路的条件，保证打开的就是列表里的那件
+      const res = C.revealItem(ITEMS, state, it);
+      if (res.changed) {
+        state.type = res.state.type; state.tags = res.state.tags; state.query = res.state.query; state.favOnly = res.state.favOnly;
+        searchInput.value = state.query;
+        render();
+      }
+      populateModal(it);
+      modal.hidden = false;
+      modal.dataset.id = id;
+      root.classList.add("modal-open");
+      requestAnimationFrame(() => {
+        if (modalItem === it) modal.classList.add("open");
+      });
+      $("modalClose").focus({ preventScroll: true });
+      if (!opts.fromHistory) writeUrl(id, { push: true });
+    }
+
+    function closeModal(opts = {}) {
+      if (modal.hidden) return;
+      stopIframe();
+      modal.classList.remove("open");
+      modal.hidden = true;
+      delete modal.dataset.id;
+      root.classList.remove("modal-open");
+      const closedId = modalItem ? modalItem.id : "";
+      modalItem = null;
+      if (!opts.fromHistory) {
+        if (history.state && history.state.modal) {
+          history.back();          // popstate 会再调用 closeModal({fromHistory:true})，此处已隐藏所以直接返回
+        } else {
+          writeUrl("", { push: false });
+        }
+      }
+      // 焦点回到触发它的卡片 / 按钮
+      let target = lastFocus && document.contains(lastFocus) && !lastFocus.closest("[hidden]") ? lastFocus : null;
+      if (!target && closedId) target = grid.querySelector(`.card[data-id="${CSS.escape(closedId)}"]`);
+      if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+      lastFocus = null;
+    }
+
+    function stepModal(delta) {
+      if (!modalItem) return;
+      const arr = pickItemArray();
+      const idx = arr.findIndex((i) => i.id === modalItem.id);
+      if (idx === -1 || !arr.length) return;
+      const next = arr[C.stepIndex(idx, delta, arr.length)];
+      if (!next || next.id === modalItem.id) return;
+      modalItem = next;
+      populateModal(next);
+      modal.dataset.id = next.id;
+      writeUrl(next.id, { push: false });
+      if (visible.some((i) => i.id === next.id)) {
+        grid.querySelectorAll(".card.located").forEach((c) => c.classList.remove("located"));
+        const card = grid.querySelector(`.card[data-id="${CSS.escape(next.id)}"]`);
+        if (card) card.classList.add("located");
+      }
+      $("modalClose").focus({ preventScroll: true });
+    }
+
+    // ---------- 地址同步（?work=id + #id）与定位 ----------
+    // 打开作品时地址变为 ?work=<id>#<id>；关闭时去掉 work 参数与哈希，其它查询参数保留
+    function writeUrl(id, { push }) {
+      const url = id ? C.shareUrl(location.pathname, location.search, id) : C.shareUrl(location.pathname, location.search, "");
+      const st = id ? { modal: id } : null;
+      try {
+        if (push) history.pushState(st, "", url);
+        else history.replaceState(st, "", url);
+      } catch (e) {
+        // 个别环境（如 file:// 的旧浏览器）不允许 History API：退化为只改哈希
+        suppressHash = true;
+        if (id) location.hash = C.hashForItem(id); else location.hash = "";
+        setTimeout(() => { suppressHash = false; }, 0);
+      }
+    }
+
+    function applyHashLocation() {
+      const id = C.itemIdFromLocation(location.hash, location.search);
+      grid.querySelectorAll(".card.located").forEach((c) => c.classList.remove("located"));
+      if (!id) return false;
+      const it = ITEMS.find((i) => i.id === id);
+      if (!it) return false;
+      const res = C.revealItem(ITEMS, state, it);
+      if (res.changed) {
+        state.type = res.state.type; state.tags = res.state.tags; state.query = res.state.query; state.favOnly = res.state.favOnly;
+        searchInput.value = state.query;
+        render();
+      }
+      const card = grid.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+      if (!card) return false;
+      card.classList.add("located");
+      requestAnimationFrame(() => card.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" }));
+      // 从 learn.html 带着 #作品id 进来时，定位卡片后直接把详情弹窗也打开（不新增历史记录）
+      if (modal.hidden && !suppressHash) {
+        requestAnimationFrame(() => { if (modal.hidden) openModal(id, { fromHistory: true }); });
+      }
+      return true;
+    }
+
+    // ---------- 键盘导航 ----------
+    function focusCardByKey(cur, key) {
+      const cards = [...grid.querySelectorAll(".card")];
+      if (!cards.length) return;
+      const r = cur.getBoundingClientRect();
+      let best = null, bestScore = Infinity;
+      const sameRow = (a, b) => Math.abs(a.top - b.top) < Math.min(a.height, b.height) * 0.5;
+      cards.forEach((c) => {
+        if (c === cur) return;
+        const b = c.getBoundingClientRect();
+        let ok = false, score = 0;
+        const cy = b.top + b.height / 2, ry = r.top + r.height / 2;
+        if (key === "ArrowRight") { ok = sameRow(r, b) && b.left > r.left + 1; score = b.left - r.left; }
+        else if (key === "ArrowLeft") { ok = sameRow(r, b) && b.left < r.left - 1; score = r.left - b.left; }
+        else if (key === "ArrowDown") { ok = b.top > r.top + r.height * 0.5; score = (b.top - r.bottom) + Math.abs(cy - ry) * 0.01 + Math.abs(b.left - r.left) * 0.5; }
+        else if (key === "ArrowUp") { ok = b.top < r.top - b.height * 0.5; score = (r.top - b.bottom) + Math.abs(cy - ry) * 0.01 + Math.abs(b.left - r.left) * 0.5; }
+        if (ok && score < bestScore) { bestScore = score; best = c; }
+      });
+      if (best) {
+        best.focus();
+        if (!reduceMotion) best.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+
+    function isTyping(el) {
+      if (!el) return false;
+      const t = el.tagName;
+      return t === "INPUT" || t === "TEXTAREA" || t === "SELECT" || el.isContentEditable;
+    }
+
+    function modalFocusables() {
+      return [...modalBox.querySelectorAll('button:not([disabled]):not([hidden]), a[href]:not([hidden]), iframe:not([hidden]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.offsetParent !== null || el === document.activeElement);
+    }
+
+    function onKeydown(e) {
+      // 弹窗打开时：Esc 关闭、Tab 圈在弹窗内、左右切上一件/下一件
+      if (!modal.hidden) {
+        if (e.key === "Escape") { e.preventDefault(); closeModal(); return; }
+        if (e.key === "Tab") {
+          const f = modalFocusables();
+          if (!f.length) { e.preventDefault(); return; }
+          const first = f[0], last = f[f.length - 1], active = document.activeElement;
+          if (e.shiftKey && (active === first || !modalBox.contains(active))) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && (active === last || !modalBox.contains(active))) { e.preventDefault(); first.focus(); }
+          return;
+        }
+        if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !isTyping(e.target)) {
+          e.preventDefault();
+          stepModal(e.key === "ArrowRight" ? 1 : -1);
+        }
+        return;
+      }
+      if (e.key === "Escape") {
+        if (isTyping(e.target) && e.target !== searchInput) return;
+        if (searchInput.value) { searchInput.value = ""; state.query = ""; render(); e.preventDefault(); }
+        else if (C.hasActiveFilters(state)) { clearAll(); e.preventDefault(); }
+        else if (e.target === searchInput) searchInput.blur();
+        return;
+      }
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+        return;
+      }
+      const card = e.target.closest && e.target.closest(".card");
+      if (card && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        focusCardByKey(card, e.key);
+      }
+    }
+
+    // ---------- 事件绑定 ----------
+    typeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => { state.type = btn.dataset.filter; render(); });
+    });
+    sortSelect.addEventListener("change", () => { state.sort = sortSelect.value; render(); });
+    searchInput.addEventListener("input", () => { state.query = searchInput.value; render(); });
+    favOnlyBtn.addEventListener("click", () => { state.favOnly = !state.favOnly; render(); });
+    clearBtn.addEventListener("click", clearAll);
+    themeBtn.addEventListener("click", () => {
+      themeMode = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length];
+      applyTheme();
+      toast(`主题：${themeLabel()}${themeMode === "system" ? "（跟随系统设置）" : ""}`);
+    });
+    const lightMq = window.matchMedia("(prefers-color-scheme: light)");
+    if (lightMq.addEventListener) lightMq.addEventListener("change", () => { if (themeMode === "system") updateThemeBtn(); });
+
+    tagbar.addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip[data-tag]");
+      if (!chip) return;
+      state.tags = C.toggleInList(state.tags, chip.dataset.tag);
+      render({ keepFocusOn: null });
+      const again = tagbar.querySelector(`.chip[data-tag="${CSS.escape(chip.dataset.tag)}"]`);
+      if (again) {
+        again.focus({ preventScroll: true });
+        const wrap = tagbar;
+        const l = again.offsetLeft, r = l + again.offsetWidth;
+        if (l < wrap.scrollLeft) wrap.scrollLeft = l - 8;
+        else if (r > wrap.scrollLeft + wrap.clientWidth) wrap.scrollLeft = r - wrap.clientWidth + 8;
+      }
+    });
+
+    grid.addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;                       // 全屏 / 原作仓库链接走默认行为
+      const favBtn = e.target.closest("[data-fav]");
+      if (favBtn) { e.stopPropagation(); toggleFavorite(favBtn.dataset.fav); return; }
+      const action = e.target.closest("[data-action='clear']");
+      if (action) { clearAll(); return; }
+      const card = e.target.closest(".card");
+      if (card) openModal(card.dataset.id, { trigger: card });
+    });
+    grid.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const card = e.target.closest(".card");
+      if (!card || e.target !== card) return;                  // 卡片内部的按钮 / 链接走自己的行为
+      e.preventDefault();
+      openModal(card.dataset.id, { trigger: card });
+    });
+
+    modal.addEventListener("click", (e) => { if (!modalBox.contains(e.target)) closeModal(); });
+    $("modalClose").addEventListener("click", () => closeModal());
+    $("modalPrev").addEventListener("click", () => stepModal(-1));
+    $("modalNext").addEventListener("click", () => stepModal(1));
+    $("modalFav").addEventListener("click", () => { if (modalItem) toggleFavorite(modalItem.id); });
+    $("modalRun").addEventListener("click", () => {
+      if (!modalItem || modalItem.type !== "web") return;
+      const frame = $("modalFrame");
+      if (modalMedia.classList.contains("running")) {
+        stopIframe();
+        $("modalRun").focus();
+        return;
+      }
+      frame.src = modalItem.url;
+      frame.hidden = false;
+      modalMedia.classList.add("running");
+      $("modalRun").textContent = "■ 停止运行";
+      $("modalRun").focus();
+    });
+    $("modalNewTab").addEventListener("click", () => { /* 默认新窗口打开 */ });
+
+    async function copyText(text, okMsg) {
+      let ok = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; }
+      } catch (e) { ok = false; }
+      if (!ok) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+          document.body.appendChild(ta); ta.select();
+          ok = document.execCommand("copy");
+          ta.remove();
+        } catch (e) { ok = false; }
+      }
+      toast(ok ? (okMsg || "已复制") : "复制失败，请手动选中文本复制");
+    }
+    $("modalCopy").addEventListener("click", () => { if (modalItem) copyText(shareLink(modalItem), "分享链接已复制（带 ?work=id 与 #id），打开即可直接定位到这件作品"); });
+    $("modalCopyCmd").addEventListener("click", () => { if (modalItem) copyText(modalItem.cmd || "", "运行命令已复制"); });
+
+    // ---------- 导出当前画面 PNG ----------
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; a.style.display = "none";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    // 等作品自己的下一帧画完（回调内解析，微任务仍在同一帧合成前执行），WebGL 画布也能取到内容
+    function nextFrame(win) {
+      return new Promise((resolve) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(); } };
+        try { if (win && win.requestAnimationFrame) win.requestAnimationFrame(fin); else setTimeout(fin, 30); }
+        catch (e) { setTimeout(fin, 30); }
+        setTimeout(fin, 300);
       });
     }
 
-    grid.addEventListener("click", e => {
-      const btn = e.target.closest("button[data-url]");
-      if (!btn) return;
-      modalTitle.textContent = btn.dataset.title;
-      modalNewTab.href = btn.dataset.url;
-      modalFrame.src = btn.dataset.url;
-      modal.classList.add("open");
-    });
-
-    document.getElementById("modalClose").addEventListener("click", () => {
-      modal.classList.remove("open");
-      modalFrame.src = "about:blank";
-    });
-
-    document.querySelectorAll(".filters button").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".filters button").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        renderCards(btn.dataset.filter);
+    function captureCanvasPng(canvas, win) {
+      return new Promise((resolve, reject) => {
+        nextFrame(win).then(() => {
+          let out;
+          try {
+            const w = canvas.width, h = canvas.height;
+            if (!w || !h) { reject(Object.assign(new Error("empty-size"), { code: "blank" })); return; }
+            out = document.createElement("canvas");
+            out.width = w; out.height = h;
+            out.getContext("2d").drawImage(canvas, 0, 0, w, h);
+            // 96×96 采样判断空白帧（全透明 / 全黑且无可见像素）
+            const probe = document.createElement("canvas");
+            probe.width = 96; probe.height = 96;
+            const pctx = probe.getContext("2d");
+            pctx.drawImage(out, 0, 0, 96, 96);
+            const px = pctx.getImageData(0, 0, 96, 96).data;
+            let visible = 0;
+            for (let i = 0; i < px.length; i += 4) {
+              if (px[i + 3] > 8 && (px[i] + px[i + 1] + px[i + 2]) > 12) visible++;
+            }
+            if (!visible) { reject(Object.assign(new Error("blank-frame"), { code: "blank" })); return; }
+          } catch (e) {
+            reject(Object.assign(new Error("capture-failed"), { code: e && e.name === "SecurityError" ? "tainted" : "failed" }));
+            return;
+          }
+          try {
+            out.toBlob((blob) => blob ? resolve(blob) : reject(Object.assign(new Error("encode-failed"), { code: "failed" })), "image/png");
+          } catch (e) { reject(Object.assign(new Error("encode-failed"), { code: "failed" })); }
+        });
       });
+    }
+
+    function exportImageAsPng(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const c = document.createElement("canvas");
+            c.width = img.naturalWidth || 1280;
+            c.height = img.naturalHeight || 720;
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            c.toBlob((blob) => blob ? resolve(blob) : reject(new Error("encode-failed")), "image/png");
+          } catch (e) { reject(e); }
+        };
+        img.onerror = () => reject(new Error("load-failed"));
+        img.src = src;
+      });
+    }
+
+    async function exportCurrentPng() {
+      const it = modalItem;
+      if (!it) return;
+      const btn = $("modalExport");
+      if (it.type === "web") {
+        const frame = $("modalFrame");
+        const running = modalMedia.classList.contains("running") && !frame.hidden;
+        if (!running) { toast("请先点「▶ 在线运行」，等画面出现在弹窗里，再点「⬇ 导出 PNG」"); return; }
+        let doc = null;
+        try { doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document); } catch (e) { doc = null; }
+        if (!doc) { toast("浏览器不允许读取预览画面（跨域或本地文件限制）；请点「↗ 全屏打开」后用系统截图"); return; }
+        const canvases = [...doc.querySelectorAll("canvas")].filter((c) => c.width > 0 && c.height > 0);
+        if (!canvases.length) { toast("这件作品没有可导出的 canvas 画面；可以点「↗ 全屏打开」后用系统截图"); return; }
+        const canvas = canvases.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+        btn.disabled = true;
+        try {
+          const blob = await captureCanvasPng(canvas, frame.contentWindow);
+          downloadBlob(blob, `${it.id}.png`);
+          toast("已导出当前画面：PNG 图片");
+        } catch (e) {
+          if (e && e.code === "blank") toast("当前画面还是空白（WebGL 画布可能还没画完或未保留绘图缓冲），等画面出现后再试，或全屏后用系统截图");
+          else toast("无法导出这件作品的画面（画布受跨域保护或暂不可用）；请点「↗ 全屏打开」后用系统截图");
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+      // Python 作品没有实时 canvas：把代表画面（预览图）转成 PNG 下载
+      if (!it.img) { toast("这件 Python 作品没有预览图，无法导出 PNG；请运行脚本后用系统截图"); return; }
+      btn.disabled = true;
+      try {
+        const blob = await exportImageAsPng(it.img);
+        downloadBlob(blob, `${it.id}.png`);
+        toast("已导出作品代表画面：PNG 图片");
+      } catch (e) {
+        window.open(it.img, "_blank", "noopener");
+        toast("预览图无法直接转成 PNG，已在新标签打开原图，可右键另存");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    $("modalExport").addEventListener("click", exportCurrentPng);
+
+    // ---------- 每日一作 / 随机一作 ----------
+    let dailyItem = null;
+    let dailyKeyShown = "";
+    function renderDaily(force) {
+      const key = C.dateKey(new Date());
+      if (!force && dailyItem && key === dailyKeyShown) return;
+      const it = C.dailyItem(ITEMS, key);
+      if (!it) return;
+      dailyItem = it;
+      dailyKeyShown = key;
+      $("dailyDate").textContent = key;
+      $("dailyTitle").textContent = it.title;
+      $("dailyTitle").href = shareLink(it);
+      $("dailyDesc").textContent = it.desc;
+      const media = $("dailyMedia");
+      const img = $("dailyImg");
+      media.classList.toggle("noimg", !it.img);
+      if (it.img) { img.src = it.img; img.alt = `${it.title} 预览图`; } else { img.removeAttribute("src"); img.alt = ""; }
+      $("dailyPlaceholder").textContent = it.icon || "✨";
+      const go = $("dailyGo");
+      if (it.type === "web") { go.href = it.url; go.hidden = false; }
+      else { go.hidden = true; go.removeAttribute("href"); }
+    }
+    function openRandom() {
+      const it = C.randomItem(ITEMS);
+      if (it) openModal(it.id);
+    }
+    const dailyOpen = (e) => { if (e) e.preventDefault(); if (dailyItem) openModal(dailyItem.id); };
+    $("randomBtn").addEventListener("click", openRandom);
+    $("dailyRandom").addEventListener("click", openRandom);
+    $("dailyOpen").addEventListener("click", dailyOpen);
+    $("dailyTitle").addEventListener("click", dailyOpen);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) renderDaily(false); });
+
+    document.addEventListener("keydown", onKeydown);
+    window.addEventListener("popstate", (e) => {
+      if (!modal.hidden) closeModal({ fromHistory: true });
+      if (e.state && e.state.modal && ITEMS.some((i) => i.id === e.state.modal)) {
+        openModal(e.state.modal, { fromHistory: true });
+        return;
+      }
+      applyHashLocation();
+    });
+    window.addEventListener("hashchange", () => { if (!suppressHash && modal.hidden) applyHashLocation(); });
+    window.addEventListener("storage", (e) => {
+      // 同一浏览器里多开标签页时同步收藏与主题
+      if (e.key === FAV_KEY) { state.favorites = C.knownFavorites(C.parseFavStore(e.newValue), ITEMS); render(); }
+      if (e.key === THEME_KEY) { themeMode = THEME_MODES.includes(e.newValue) ? e.newValue : "system"; applyTheme(); }
     });
 
-    renderCards();
+    // ---------- 启动 ----------
+    C.SORTS.forEach((s) => { const o = document.createElement("option"); o.value = s.key; o.textContent = s.label; sortSelect.appendChild(o); });
+    applyTheme();
+    renderDaily(true);
+    render();
+    applyHashLocation();
+    if (!store.persistent) toast("浏览器禁用了本地存储，收藏与主题仅在本次会话有效");
+  })();
   </script>
 </body>
 </html>

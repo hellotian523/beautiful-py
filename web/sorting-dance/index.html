@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>排序之舞 · Sorting Dance</title>
+<style>
+  :root { --bg:#07070d; --panel:rgba(20,18,34,.84); --line:rgba(244,114,182,.26); --txt:#fff3f8; --muted:#b9a6b8; --accent:#f472b6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(880px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #f9a8d4; min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 46px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(92,30,72,.62); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #3b0626; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="排序之舞：一排高低不同、颜色各异的柱子被冒泡、插入、选择、归并或快速排序逐步排成有序的彩色阶梯；点击两根柱子可手动交换它们"></canvas>
+<header class="hud">
+  <h1>排序之舞</h1>
+  <p>五种经典排序算法可视化 · 点击两根柱子可手动交换 · 空格暂停 · R 打乱重来 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row" role="group" aria-label="排序算法">
+    <button type="button" data-algo="bubble" aria-pressed="true">冒泡排序</button>
+    <button type="button" data-algo="insert" aria-pressed="false">插入排序</button>
+    <button type="button" data-algo="select" aria-pressed="false">选择排序</button>
+    <button type="button" data-algo="merge" aria-pressed="false">归并排序</button>
+    <button type="button" data-algo="quick" aria-pressed="false">快速排序</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>柱子数量</span><input id="count" type="range" min="12" max="96" step="2" value="48" /><output id="countOut">48</output></label>
+    <label class="ctl"><span>排序速度</span><input id="speed" type="range" min="1" max="200" step="1" value="28" /><output id="speedOut">28/帧</output></label>
+    <label class="ctl"><span>乱序程度</span><input id="mess" type="range" min="10" max="100" step="5" value="100" /><output id="messOut">100%</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="shuffle">打乱重来</button>
+    <button type="button" id="slowdown" aria-pressed="false">慢动作</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并直接把排序跑完，画出一排有序的彩色阶梯
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const ALGOS = {
+    bubble: { name: "冒泡排序", gen: bubbleGen, best: false },
+    insert: { name: "插入排序", gen: insertGen },
+    select: { name: "选择排序", gen: selectGen },
+    merge: { name: "归并排序", gen: mergeSort, write: true },
+    quick: { name: "快速排序", gen: quickSort, write: true }
+  };
+  let algoKey = "bubble";
+  let n = 48, speed = 28, mess = 1.0, slowmo = false;
+  let paused = reduceMotion, userPaused = false;
+  let arr = [], gen = null, finished = false, cmp = 0, wr = 0, ops = 0;
+  let hiA = -1, hiB = -1, hiKind = 0;            // 高亮：hiKind 1 比较 2 交换/写入
+  let pick = -1;                                 // 手动交换时选中的第一根柱子
+  let W = 1280, H = 760, dirty = true;
+
+  function swap(i, j) { const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+
+  // ---------- 五种排序算法（生成器：每 yield 一步，便于逐帧播放） ----------
+  function* bubbleGen() {
+    for (let i = 0; i < n - 1; i++) {
+      for (let j = 0; j < n - 1 - i; j++) {
+        yield { a: j, b: j + 1, k: 1 };
+        if (arr[j] > arr[j + 1]) { swap(j, j + 1); yield { a: j, b: j + 1, k: 2 }; }
+      }
+    }
+    yield { done: 1 };
+  }
+  function* insertGen() {
+    for (let i = 1; i < n; i++) {
+      let j = i;
+      while (j > 0) {
+        yield { a: j - 1, b: j, k: 1 };
+        if (arr[j - 1] > arr[j]) { swap(j - 1, j); yield { a: j - 1, b: j, k: 2 }; j--; } else break;
+      }
+    }
+    yield { done: 1 };
+  }
+  function* selectGen() {
+    for (let i = 0; i < n; i++) {
+      let m = i;
+      for (let j = i + 1; j < n; j++) { yield { a: m, b: j, k: 1 }; if (arr[j] < arr[m]) m = j; }
+      if (m !== i) { swap(i, m); yield { a: i, b: m, k: 2 }; }
+    }
+    yield { done: 1 };
+  }
+  function* mergeRec(lo, hi) {
+    if (lo >= hi) return;
+    const mid = (lo + hi) >> 1;
+    yield* mergeRec(lo, mid); yield* mergeRec(mid + 1, hi);
+    const left = arr.slice(lo, mid + 1);
+    let i = 0, j = mid + 1, k = lo;
+    while (i < left.length && j <= hi) {
+      yield { a: lo + i, b: j, k: 1 };
+      if (left[i] <= arr[j]) arr[k++] = left[i++]; else arr[k++] = arr[j++];
+      yield { a: k - 1, k: 2 };
+    }
+    while (i < left.length) { arr[k++] = left[i++]; yield { a: k - 1, k: 2 }; }
+  }
+  function* mergeSort() { yield* mergeRec(0, n - 1); yield { done: 1 }; }
+  function* quickRec(lo, hi) {
+    if (lo >= hi) return;
+    const pivot = arr[hi]; let i = lo;
+    for (let j = lo; j < hi; j++) {
+      yield { a: j, b: hi, k: 1 };
+      if (arr[j] < pivot) { if (i !== j) { swap(i, j); yield { a: i, b: j, k: 2 }; } i++; }
+    }
+    if (i !== hi) { swap(i, hi); yield { a: i, b: hi, k: 2 }; }
+    yield* quickRec(lo, i - 1); yield* quickRec(i + 1, hi);
+  }
+  function* quickSort() { yield* quickRec(0, n - 1); yield { done: 1 }; }
+
+  // ---------- 数据与重置 ----------
+  function shuffle() {
+    arr = Array.from({ length: n }, (_, i) => i + 1);
+    // Fisher–Yates；mess 控制乱序程度（1 = 完全打乱，0.1 = 只轻微扰动 → 接近有序）
+    const swaps = Math.max(1, Math.round(n * n * mess * 0.5));
+    for (let k = 0; k < swaps; k++) {
+      const i = (Math.random() * n) | 0, j = (Math.random() * n) | 0;
+      swap(i, j);
+    }
+    restartSort();
+  }
+  function restartSort() {
+    gen = ALGOS[algoKey].gen(); finished = false; cmp = 0; wr = 0; ops = 0;
+    hiA = hiB = -1; hiKind = 0; pick = -1; dirty = true;
+  }
+  function consume(op) {
+    ops++;
+    if (op.done) { finished = true; hiA = hiB = -1; return; }
+    if (op.k === 1) cmp++; else wr++;
+    hiA = op.a; hiB = op.b === undefined ? -1 : op.b; hiKind = op.k;
+  }
+  function advance() {
+    if (finished) return;
+    const step = slowmo ? Math.max(1, Math.round(speed / 6)) : speed;
+    const m = 1 + Math.round((1 - mess) * 0);
+    for (let s = 0; s < step; s++) {
+      if (finished) break;
+      const r = gen.next();
+      if (r.done) { finished = true; break; }
+      consume(r.value);
+    }
+    dirty = true;
+  }
+
+  // ---------- 绘制 ----------
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    dirty = true; draw();
+  }
+  function layout() {
+    const top = SHOT ? 22 : 84, bottom = SHOT ? 22 : (document.querySelector(".panel")?.offsetHeight || 130) + 30;
+    const left = Math.round(Math.max(16, W * 0.05)), right = W - left;
+    return { left, right, top, base: H - bottom };
+  }
+  function barAt(clientX, clientY) {
+    const r = canvas.getBoundingClientRect(), { left, right, top, base } = layout();
+    const x = (clientX - r.left) * (W / r.width), y = (clientY - r.top) * (H / r.height);
+    if (y < top || y > base) return -1;
+    const idx = Math.floor((x - left) / ((right - left) / n));
+    return idx >= 0 && idx < n ? idx : -1;
+  }
+  function roundTop(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    ctx.beginPath();
+    ctx.moveTo(x, y + h); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h); ctx.closePath();
+  }
+  function colorOf(v) {
+    // 值 → 色相：小值偏蓝紫，大值偏粉金；有序时整排柱子连成一道彩虹
+    const t = (v - 1) / Math.max(1, n - 1);
+    return `hsl(${Math.round(205 - 170 * t)} 88% ${Math.round(54 + 8 * t)}%)`;
+  }
+  function draw() {
+    if (!dirty) return;
+    dirty = false;
+    const { left, right, top, base } = layout();
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#0d0c1a"); bg.addColorStop(1, "#07060c");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 基线
+    ctx.strokeStyle = "rgba(244,114,182,.22)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left - 6, base + 1.5); ctx.lineTo(right + 6, base + 1.5); ctx.stroke();
+
+    const span = (right - left) / n, bw = Math.max(2, span * 0.8), gap = span - bw;
+    const maxH = base - top;
+    for (let i = 0; i < n; i++) {
+      const v = arr[i], h = Math.max(3, (v / n) * maxH);
+      const x = left + i * span + gap / 2, y = base - h;
+      const isHi = i === hiA || i === hiB;
+      ctx.save();
+      if (finished) { ctx.shadowColor = "rgba(244,114,182,.55)"; ctx.shadowBlur = 12; }
+      ctx.fillStyle = colorOf(v);
+      roundTop(x, y, bw, h, Math.min(5, bw * 0.35)); ctx.fill();
+      ctx.restore();
+      if (isHi) {
+        // 高亮：比较 = 白描边，交换/写入 = 亮金色
+        ctx.strokeStyle = hiKind === 1 ? "rgba(255,255,255,.92)" : "#fde68a";
+        ctx.lineWidth = Math.max(1.5, bw * 0.16);
+        roundTop(x - 1, y - 1, bw + 2, h + 1, Math.min(5, bw * 0.35)); ctx.stroke();
+      }
+      if (i === pick) {
+        ctx.strokeStyle = "#67e8f9"; ctx.lineWidth = Math.max(2, bw * 0.2);
+        roundTop(x - 1.5, y - 1.5, bw + 3, h + 1.5, Math.min(5, bw * 0.35)); ctx.stroke();
+      }
+    }
+  }
+
+  // ---------- 主循环 ----------
+  let last = 0, statTick = 0;
+  function loop(now) {
+    last = now;
+    if (!paused && !finished) { advance(); draw(); }
+    if (now - statTick > 150) {
+      statTick = now;
+      const name = ALGOS[algoKey].name;
+      document.getElementById("stat").textContent = finished
+        ? `${name} · 完成 ✓ · 比较 ${cmp.toLocaleString()} 次 · ${ALGOS[algoKey].write ? "写入" : "交换"} ${wr.toLocaleString()} 次`
+        : `${name} · 比较 ${cmp.toLocaleString()} 次 · ${ALGOS[algoKey].write ? "写入" : "交换"} ${wr.toLocaleString()} 次 · 正在排序…`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：点击两根柱子交换它们（给排序过程“加点乱子”）
+  let downX = 0, downY = 0;
+  canvas.addEventListener("pointerdown", (e) => { downX = e.clientX; downY = e.clientY; });
+  canvas.addEventListener("pointerup", (e) => {
+    if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 8) return;
+    const idx = barAt(e.clientX, e.clientY); if (idx < 0) return;
+    if (pick < 0) { pick = idx; }
+    else if (pick === idx) { pick = -1; }
+    else {
+      swap(pick, idx);
+      if (finished) finished = true;
+      pick = -1;
+    }
+    dirty = true; draw();
+  });
+
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("countOut").textContent = n; $("speedOut").textContent = (slowmo ? Math.max(1, Math.round(speed / 6)) : speed) + "/帧";
+    $("messOut").textContent = Math.round(mess * 100) + "%";
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+    $("slowdown").setAttribute("aria-pressed", String(slowmo));
+  }
+  document.querySelectorAll("button[data-algo]").forEach(b => b.addEventListener("click", () => {
+    algoKey = b.dataset.algo;
+    document.querySelectorAll("button[data-algo]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.algo === algoKey)));
+    restartSort(); draw();
+  }));
+  $("count").addEventListener("input", (e) => { n = +e.target.value; sync(); shuffle(); draw(); });
+  $("speed").addEventListener("input", (e) => { speed = +e.target.value; sync(); });
+  $("mess").addEventListener("input", (e) => { mess = +e.target.value / 100; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("shuffle").addEventListener("click", () => { shuffle(); draw(); });
+  $("slowdown").addEventListener("click", () => { slowmo = !slowmo; sync(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") { shuffle(); draw(); }
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused && !finished) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  shuffle(); resize(); sync();
+  // 静止画面（减少动态偏好）：先摆出一个“排到一半”的状态——前 62% 已排好，后半仍是乱序
+  if (paused || SHOT) {
+    const target = Math.max(1, Math.round(n * n * 0.28));
+    for (let s = 0; s < target && !finished; s++) { const r = gen.next(); if (r.done) { finished = true; break; } consume(r.value); }
+    if (SHOT) { for (let s = 0; s < n * n * 2 && !finished; s++) { const r = gen.next(); if (r.done) { finished = true; break; } consume(r.value); } }
+    hiA = hiB = -1; dirty = true; draw();
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

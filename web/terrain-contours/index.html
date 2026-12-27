@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>噪声等高线地形 · Contour Terrain</title>
+<style>
+  :root { --bg:#04070d; --panel:rgba(11,18,26,.84); --line:rgba(150,205,220,.24); --txt:#eef7fb; --muted:#93aabb; --accent:#5fe0c0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #view.drag { cursor: grabbing; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.85); letter-spacing: .02em; }
+  .hud p { color: #c3d9e4; font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.95); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(20,44,40,.78); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #04211a; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .fallback { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px; background: #050a0e; }
+  .fallback[hidden] { display: none; }
+  .fallback img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; }
+  .fb-card { position: relative; max-width: 460px; background: rgba(8,16,20,.9); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: grid; gap: 8px; }
+  .fb-card h2 { font-size: 18px; }
+  .fb-card p { color: var(--muted); font-size: 13.5px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="噪声等高线地形：分形噪声堆出的群山与山谷，山体按海拔着色并叠有等高线，海水缓慢起伏；拖动旋转视角，滚轮或双指缩放"></canvas>
+<div class="fallback" id="fallback" hidden>
+  <img id="fallbackImg" src="../../assets/previews/terrain_contours.jpg" alt="噪声等高线地形作品的静态海报" />
+  <div class="fb-card">
+    <h2>WebGL 没能启动</h2>
+    <p id="fbReason">当前浏览器或设备暂时无法创建 WebGL 上下文，所以无法实时渲染这片三维地形。</p>
+    <p>上面是作品的静态海报；换用支持 WebGL 的浏览器，或在浏览器设置里开启硬件加速后刷新，就能拖动旋转并调节地形参数。</p>
+  </div>
+</div>
+<header class="hud">
+  <h1>噪声等高线地形</h1>
+  <p>拖动旋转 · 滚轮 / 双指缩放 · 空格暂停 · R 重置 · N 新地形 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>起伏高度</span><input id="relief" type="range" min="30" max="130" step="1" value="85" /><output id="reliefOut">0.85</output></label>
+    <label class="ctl"><span>等高线密度</span><input id="levels" type="range" min="4" max="26" step="1" value="12" /><output id="levelsOut">12</output></label>
+    <label class="ctl"><span>细节层数</span><input id="octaves" type="range" min="2" max="6" step="1" value="5" /><output id="octavesOut">5</output></label>
+    <label class="ctl"><span>旋转速度</span><input id="speed" type="range" min="0" max="100" step="1" value="35" /><output id="speedOut">0.35</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="fresh">新地形</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const SHOT = /[?&]shot=1/.test(location.search);
+  const FORCE_FB = /[?&]gl=0/.test(location.search);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (SHOT) document.body.classList.add("clean");
+
+  function showFallback(reason) {
+    document.getElementById("fallback").hidden = false;
+    if (reason) document.getElementById("fbReason").textContent = reason;
+    document.querySelector(".hud").hidden = true;
+    document.getElementById("panel").hidden = true;
+  }
+
+  const VS = `
+    attribute vec3 aPos;
+    attribute vec3 aNormal;
+    attribute float aHeight;
+    uniform mat4 uViewProj;
+    varying vec3 vNormal;
+    varying vec3 vWorld;
+    varying float vHeight;
+    varying float vDist;
+    void main() {
+      vNormal = aNormal;
+      vWorld = aPos;
+      vHeight = aHeight;
+      vec4 view = uViewProj * vec4(aPos, 1.0);
+      vDist = view.w;
+      gl_Position = view;
+    }
+  `;
+  // 片元着色器：先用 fwidth 做屏幕空间等宽的等高线，再决定用哪套配色；WebGL1 没有导数扩展时退回固定线宽
+  const FS_DERIV = `
+    #extension GL_OES_standard_derivatives : enable
+    precision highp float;
+    varying vec3 vNormal;
+    varying vec3 vWorld;
+    varying float vHeight;
+    varying float vDist;
+    uniform vec3 uEye;
+    uniform float uTime;
+    uniform float uLevels;
+    uniform float uPal;
+    uniform float uSea;
+
+    vec3 pal(float t) {
+      if (uPal < 0.5) {
+        // 极光青绿：深海 → 冷杉 → 雪线
+        vec3 a = vec3(0.04, 0.09, 0.16), b = vec3(0.05, 0.42, 0.36), c = vec3(0.92, 0.96, 0.9);
+        return t < 0.45 ? mix(a, b, t / 0.45) : mix(b, c, (t - 0.45) / 0.55);
+      } else if (uPal < 1.5) {
+        // 赤铜沙丘：深紫 → 赭红 → 沙金
+        vec3 a = vec3(0.1, 0.05, 0.13), b = vec3(0.62, 0.22, 0.12), c = vec3(0.98, 0.82, 0.48);
+        return t < 0.5 ? mix(a, b, t / 0.5) : mix(b, c, (t - 0.5) / 0.5);
+      }
+      // 月夜蓝：墨蓝 → 靛青 → 冷白
+      vec3 a = vec3(0.03, 0.05, 0.12), b = vec3(0.14, 0.3, 0.62), c = vec3(0.86, 0.92, 1.0);
+      return t < 0.5 ? mix(a, b, t / 0.5) : mix(b, c, (t - 0.5) / 0.5);
+    }
+
+    void main() {
+      vec3 n = normalize(vNormal);
+      vec3 l = normalize(vec3(0.55, 0.72, 0.42));
+      float diff = max(dot(n, l), 0.0);
+      float sky = 0.5 + 0.5 * n.y;
+      float h = clamp(vHeight, 0.0, 1.0);
+
+      vec3 base = pal(pow(h, 0.85));
+      vec3 col = base * (0.22 + 0.95 * diff) + vec3(0.1, 0.14, 0.2) * sky * 0.5;
+
+      // 等高线：fract(高度 * 密度)，导数决定线的宽度
+      float f = h * uLevels;
+      float d = max(fwidth(f), 1e-4);
+      float line = 1.0 - smoothstep(0.0, 1.4 * d, abs(fract(f - 0.5) - 0.5));
+      // 每 5 条加粗一条计曲线
+      float major = 1.0 - smoothstep(0.0, 2.2 * d, abs(fract(f / 5.0 - 0.5) - 0.5));
+      vec3 lineCol = mix(vec3(0.02, 0.07, 0.08), vec3(0.98, 0.98, 0.92), 0.55 + 0.35 * smoothstep(0.25, 0.75, h));
+      if (uPal > 1.5) lineCol = mix(vec3(0.5, 0.75, 1.0), vec3(0.95, 0.98, 1.0), h);
+      col = mix(col, lineCol, line * 0.55 + major * 0.35);
+
+      // 海水：低于水位的部分按深度变暗，并在岸边画一圈浪线
+      float under = uSea - h;
+      if (under > 0.0) {
+        float ripple = 0.5 + 0.5 * sin(vWorld.x * 26.0 + uTime * 1.4) * sin(vWorld.z * 22.0 - uTime * 1.1);
+        vec3 water = mix(vec3(0.015, 0.12, 0.19), vec3(0.03, 0.3, 0.42), ripple);
+        vec3 shallow = mix(water, pal(0.3), 0.22);
+        float a = smoothstep(0.0, 0.07, under);
+        col = mix(col, shallow, a * 0.9);
+        float foam = 1.0 - smoothstep(0.0, 0.008, abs(under - 0.004));
+        col = mix(col, vec3(0.8, 0.94, 1.0), foam * 0.42);
+      }
+
+      // 距离雾与暗角
+      float fog = 1.0 - exp(-max(0.0, vDist - 4.2) * 0.16);
+      col = mix(col, pal(0.08) * 0.6 + vec3(0.01, 0.02, 0.04), clamp(fog, 0.0, 0.85));
+      col = col / (1.0 + col * 0.35);
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.86));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+  const FS_FALLBACK = FS_DERIV.replace("#extension GL_OES_standard_derivatives : enable", "").replace(/float d = max\(fwidth\(f\), 1e-4\);/, "float d = 0.02;");
+
+  // ---------- WebGL 初始化 ----------
+  let gl = null;
+  if (!FORCE_FB) {
+    try { gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" }) || canvas.getContext("experimental-webgl"); } catch (e) { gl = null; }
+  }
+  if (!gl) { showFallback(); return; }
+  const derivExt = gl.getExtension("OES_standard_derivatives");
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader compile error");
+    return s;
+  }
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, derivExt ? FS_DERIV : FS_FALLBACK));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "program link error");
+  } catch (err) {
+    showFallback("着色器编译失败：" + (err && err.message ? err.message : "未知错误"));
+    return;
+  }
+  gl.useProgram(prog);
+  const A = {};
+  ["aPos", "aNormal", "aHeight"].forEach((n) => { A[n] = gl.getAttribLocation(prog, n); });
+  const U = {};
+  ["uViewProj", "uEye", "uTime", "uLevels", "uPal", "uSea"].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+
+  const posBuf = gl.createBuffer(), norBuf = gl.createBuffer(), hgtBuf = gl.createBuffer(), idxBuf = gl.createBuffer();
+
+  // ---------- 噪声与地形网格 ----------
+  let seed = 20260426;
+  function rand() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+  let perm = new Float32Array(256);
+  function reseedGrid() { for (let i = 0; i < 256; i++) perm[i] = rand(); }
+  function hash2(ix, iy) {
+    let h = (ix * 374761393 + iy * 668265263) & 0x7fffffff;
+    h = (h ^ (h >>> 13)) * 1274126177 & 0x7fffffff;
+    return perm[(h ^ (h >>> 16)) & 255];
+  }
+  function vnoise(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy), b = hash2(ix + 1, iy), c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
+  // 分形噪声 + 中心隆起（岛屿感），返回 0..1 左右的高度
+  function heightAt(x, z, oct) {
+    let amp = 1, freq = 1.55, sum = 0, norm = 0;
+    for (let o = 0; o < oct; o++) {
+      // 每层旋转一点，避免网格状纹理
+      const rx = x * 0.8 - z * 0.6, rz = x * 0.6 + z * 0.8;
+      let n = vnoise(rx * freq + 17.3 * o, rz * freq - 9.1 * o) * 0.62 + vnoise(rx * freq * 2.03 + 5.7 * o, rz * freq * 2.03 + 3.3 * o) * 0.38;
+      n = Math.pow(n, 1.55);
+      sum += n * amp; norm += amp;
+      amp *= 0.5; freq *= 2.05;
+    }
+    const base = sum / norm;
+    const dist = Math.sqrt(x * x + z * z);
+    const island = Math.max(0, 1 - dist * 0.82);
+    return Math.max(0, Math.min(1, base * 1.25 * (0.35 + 0.85 * island) - 0.04));
+  }
+
+  const N = 148;                 // 网格分辨率（顶点数 (N+1)^2 = 22201 < 65536，可用 Uint16 索引）
+  const SIZE = 2.35;             // 地形半边长
+  const heights = new Float32Array((N + 1) * (N + 1));
+  const positions = new Float32Array((N + 1) * (N + 1) * 3);
+  const normals = new Float32Array((N + 1) * (N + 1) * 3);
+  const hts = new Float32Array((N + 1) * (N + 1));
+  const indices = new Uint16Array(N * N * 6);
+
+  function buildTerrain() {
+    const oct = state.octaves;
+    for (let j = 0; j <= N; j++) {
+      for (let i = 0; i <= N; i++) {
+        const x = (i / N * 2 - 1) * SIZE, z = (j / N * 2 - 1) * SIZE;
+        heights[j * (N + 1) + i] = heightAt(x, z, oct);
+      }
+    }
+    const step = (2 * SIZE / N) * 0.5;
+    for (let j = 0; j <= N; j++) {
+      for (let i = 0; i <= N; i++) {
+        const k = j * (N + 1) + i;
+        const x = (i / N * 2 - 1) * SIZE, z = (j / N * 2 - 1) * SIZE;
+        const h = heights[k];
+        positions[k * 3] = x; positions[k * 3 + 1] = h; positions[k * 3 + 2] = z;
+        hts[k] = h;
+        const hl = heights[j * (N + 1) + Math.max(0, i - 1)], hr = heights[j * (N + 1) + Math.min(N, i + 1)];
+        const hd = heights[Math.max(0, j - 1) * (N + 1) + i], hu = heights[Math.min(N, j + 1) * (N + 1) + i];
+        let nx = (hl - hr) / (2 * step), nz = (hd - hu) / (2 * step), ny = 1;
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+        normals[k * 3] = nx * inv; normals[k * 3 + 1] = ny * inv; normals[k * 3 + 2] = nz * inv;
+      }
+    }
+    let p = 0;
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const a = j * (N + 1) + i, b = a + 1, c = a + (N + 1), d = c + 1;
+        indices[p++] = a; indices[p++] = c; indices[p++] = b;
+        indices[p++] = b; indices[p++] = c; indices[p++] = d;
+      }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, norBuf); gl.bufferData(gl.ARRAY_BUFFER, normals, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, hgtBuf); gl.bufferData(gl.ARRAY_BUFFER, hts, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  }
+
+  // ---------- 矩阵工具 ----------
+  function perspective(out, fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+    out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+    out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
+    out[12] = 0; out[13] = 0; out[14] = 2 * far * near * nf; out[15] = 0;
+    return out;
+  }
+  function lookAt(out, ex, ey, ez, cx, cy, cz) {
+    let zx = ex - cx, zy = ey - cy, zz = ez - cz;
+    let l = 1 / Math.sqrt(zx * zx + zy * zy + zz * zz); zx *= l; zy *= l; zz *= l;
+    let xx = zz * 0 - zy * 0 + (zy * 0 - zz * 0), xy = 0, xz = 0; // 以下用 up=(0,1,0) 叉乘
+    xx = zz * 1 - zy * 0; xy = 0 * zx - zz * 0; xz = zy * 0 - zx * 1;
+    // cross(up, z) = (1*zz - 0*zy, 0*zx - 0*zz, 0*zy - 1*zx)
+    xx = zz; xy = 0; xz = -zx;
+    l = 1 / Math.sqrt(xx * xx + xz * xz); xx *= l; xz *= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * ex + xy * ey + xz * ez);
+    out[13] = -(yx * ex + yy * ey + yz * ez);
+    out[14] = -(zx * ex + zy * ey + zz * ez);
+    out[15] = 1;
+    return out;
+  }
+  function mul(out, a, b) {
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+  const proj = new Float32Array(16), view = new Float32Array(16), viewProj = new Float32Array(16);
+
+  // ---------- 状态 ----------
+  const DEFAULTS = { relief: 85, levels: 12, octaves: 5, speed: 35, seed: 20260426 };
+  const state = {
+    relief: DEFAULTS.relief, levels: DEFAULTS.levels, octaves: DEFAULTS.octaves, speed: DEFAULTS.speed,
+    pal: 0, yaw: 0.72, pitch: 0.44, zoom: 1, tYaw: 0.72, tPitch: 0.44, tZoom: 1,
+    paused: false, time: 0, dragging: false, lastX: 0, lastY: 0, lastT: 0,
+    scale: 1, dprCap: 1.5, frames: 0, acc: 0, fps: 0, w: 0, h: 0, pointers: new Map(), pinch: 0
+  };
+  const $ = (id) => document.getElementById(id);
+  const reliefEl = $("relief"), levelsEl = $("levels"), octaveEl = $("octaves"), speedEl = $("speed");
+  const stat = $("stat"), toggleBtn = $("toggle"), panel = $("panel");
+
+  function syncOutputs() {
+    $("reliefOut").textContent = (state.relief / 100).toFixed(2);
+    $("levelsOut").textContent = String(state.levels);
+    $("octavesOut").textContent = String(state.octaves);
+    $("speedOut").textContent = (state.speed / 100).toFixed(2);
+  }
+  reliefEl.addEventListener("input", () => { state.relief = +reliefEl.value; syncOutputs(); requestRender(); });
+  levelsEl.addEventListener("input", () => { state.levels = +levelsEl.value; syncOutputs(); requestRender(); });
+  speedEl.addEventListener("input", () => { state.speed = +speedEl.value; syncOutputs(); requestRender(); });
+  octaveEl.addEventListener("input", () => {
+    state.octaves = +octaveEl.value; syncOutputs();
+    if (gl) { buildTerrain(); requestRender(); }
+  });
+
+  // ---------- 绘制 ----------
+  function resize() {
+    const cssW = Math.max(1, canvas.clientWidth), cssH = Math.max(1, window.innerHeight || document.documentElement.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, state.dprCap);
+    const q = SHOT ? 1 : state.scale;
+    const w = Math.max(160, Math.round(cssW * dpr * q)), h = Math.max(120, Math.round(cssH * dpr * q));
+    if (w !== state.w || h !== state.h) {
+      state.w = w; state.h = h; canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h);
+    }
+  }
+
+  function draw() {
+    resize();
+    const t = SHOT ? 6.4 : state.time;
+    const yaw = state.yaw + (SHOT ? 0.5 : 0);
+    const pitch = state.pitch;
+    const radius = 4.7 * state.zoom;
+    const ex = Math.sin(yaw) * Math.cos(pitch) * radius, ey = Math.sin(pitch) * radius + 1.1, ez = Math.cos(yaw) * Math.cos(pitch) * radius;
+    perspective(proj, 42 * Math.PI / 180, state.w / state.h, 0.1, 40);
+    lookAt(view, ex, ey, ez, 0, 0.22, 0);
+    mul(viewProj, proj, view);
+
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.enableVertexAttribArray(A.aPos); gl.vertexAttribPointer(A.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, norBuf); gl.enableVertexAttribArray(A.aNormal); gl.vertexAttribPointer(A.aNormal, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, hgtBuf); gl.enableVertexAttribArray(A.aHeight); gl.vertexAttribPointer(A.aHeight, 1, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+
+    gl.uniformMatrix4fv(U.uViewProj, false, viewProj);
+    gl.uniform3f(U.uEye, ex, ey, ez);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform1f(U.uLevels, state.levels);
+    gl.uniform1f(U.uPal, state.pal);
+    gl.uniform1f(U.uSea, 0.075 + 0.035 * Math.sin(t * 0.45));
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.clearColor(0.018, 0.03, 0.05, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // 起伏反映在顶点着色器的位置上：先用高度缩放，再绘制
+    gl.disableVertexAttribArray(A.aPos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    // 把起伏系数乘进顶点坐标的 y 分量：在 JS 侧维护一份带起伏的位置缓冲更省事，这里直接扩展缓存
+    gl.enableVertexAttribArray(A.aPos);
+    gl.vertexAttribPointer(A.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // 起伏高度通过独立缓冲写入（避免每帧重建整个网格）
+  const shapedPos = new Float32Array(positions.length);
+  const basePos = new Float32Array(positions.length);
+  function shapePositions() {
+    const k = state.relief / 100;
+    for (let i = 0; i < heights.length; i++) {
+      shapedPos[i * 3] = basePos[i * 3];
+      shapedPos[i * 3 + 1] = basePos[i * 3 + 1] * k;
+      shapedPos[i * 3 + 2] = basePos[i * 3 + 2];
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, shapedPos, gl.STATIC_DRAW);
+  }
+  // 包装 buildTerrain：重建基础位置后同步起伏缓冲
+  const rawBuildTerrain = buildTerrain;
+  buildTerrain = function () {
+    rawBuildTerrain();
+    basePos.set(positions);
+    shapePositions();
+  };
+  // 把地形数据重建与起伏缩放挂到滑杆
+  reliefEl.addEventListener("input", shapePositions);
+
+  let rafId = 0, pending = false;
+  const animating = () => !state.paused && !reduceMotion && !document.hidden && !SHOT;
+  function requestRender() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; draw(); });
+  }
+  function frame(now) {
+    rafId = 0;
+    if (document.hidden) return;
+    const dt = state.lastT ? Math.min(0.05, (now - state.lastT) / 1000) : 0.016;
+    state.lastT = now;
+    if (animating()) {
+      state.time += dt;
+      const ease = Math.min(1, dt * 7);
+      state.yaw += (state.tYaw - state.yaw) * ease;
+      state.pitch += (state.tPitch - state.pitch) * ease;
+      state.zoom += (state.tZoom - state.zoom) * ease;
+      if (!state.dragging) state.tYaw += dt * state.speed / 100 * 0.55;
+    }
+    draw();
+    state.frames++; state.acc += dt;
+    if (state.acc >= 0.5) {
+      state.fps = state.frames / state.acc; state.frames = 0; state.acc = 0;
+      if (!SHOT) {
+        if (state.fps < 28 && state.scale > 0.55) { state.scale = Math.max(0.55, state.scale * 0.88); resize(); }
+        else if (state.fps > 54 && state.scale < 1) { state.scale = Math.min(1, state.scale * 1.06); resize(); }
+      }
+      stat.textContent = state.fps.toFixed(0) + " fps · " + Math.round(state.scale * 100) + "%";
+    }
+    schedule();
+  }
+  function schedule() { if (!rafId && !document.hidden && !SHOT) rafId = requestAnimationFrame(frame); }
+
+  // ---------- 交互：拖动旋转 / 滚轮与双指缩放 ----------
+  canvas.addEventListener("pointerdown", (e) => {
+    if (SHOT) return;
+    state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (state.pointers.size === 1) { state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY; canvas.classList.add("drag"); }
+    else if (state.pointers.size === 2) {
+      const p = [...state.pointers.values()];
+      state.pinch = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      state.dragging = false;
+    }
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (reduceMotion) { state.yaw = state.tYaw; state.pitch = state.tPitch; state.zoom = state.tZoom; }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (SHOT || !state.pointers.has(e.pointerId)) return;
+    state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (state.pointers.size === 2) {
+      const p = [...state.pointers.values()];
+      const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      if (state.pinch > 0) state.tZoom = Math.max(0.55, Math.min(1.8, state.tZoom * state.pinch / Math.max(1, dist)));
+      state.pinch = dist;
+      if (!animating()) { state.zoom = state.tZoom; requestRender(); }
+      return;
+    }
+    if (!state.dragging) return;
+    const dx = e.clientX - state.lastX, dy = e.clientY - state.lastY;
+    state.lastX = e.clientX; state.lastY = e.clientY;
+    state.tYaw -= dx * 0.006;
+    state.tPitch = Math.max(0.14, Math.min(1.25, state.tPitch + dy * 0.005));
+    if (!animating()) { state.yaw = state.tYaw; state.pitch = state.tPitch; requestRender(); }
+  });
+  function endPointer(e) {
+    state.pointers.delete(e.pointerId);
+    if (state.pointers.size < 2) state.pinch = 0;
+    if (state.pointers.size === 0) { state.dragging = false; canvas.classList.remove("drag"); }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    state.tZoom = Math.max(0.55, Math.min(1.8, state.tZoom * Math.exp(e.deltaY * 0.0012)));
+    if (!animating()) { state.zoom = state.tZoom; requestRender(); }
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => { state.tZoom = 1; if (!animating()) { state.zoom = 1; requestRender(); } });
+
+  // ---------- 按钮与键盘 ----------
+  function togglePause() {
+    state.paused = !state.paused;
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+    state.lastT = 0;
+    if (!state.paused) schedule(); else requestRender();
+  }
+  function freshTerrain() {
+    seed = DEFAULTS.seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    reseedGrid();
+    buildTerrain();
+    requestRender();
+  }
+  function resetAll() {
+    state.relief = 85; state.levels = 12; state.octaves = 5; state.speed = 35;
+    reliefEl.value = state.relief; levelsEl.value = state.levels; octaveEl.value = state.octaves; speedEl.value = state.speed;
+    state.pal = 0; state.tYaw = 0.72; state.tPitch = 0.44; state.tZoom = 1; state.yaw = 0.72; state.pitch = 0.44; state.zoom = 1;
+    state.time = reduceMotion || SHOT ? 6.4 : 0; state.paused = false; state.lastT = 0;
+    toggleBtn.textContent = "暂停"; toggleBtn.setAttribute("aria-pressed", "false");
+    syncOutputs(); buildTerrain(); requestRender(); schedule();
+  }
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("fresh").addEventListener("click", freshTerrain);
+  $("palette").addEventListener("click", () => { state.pal = (state.pal + 1) % 3; requestRender(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "n" || e.key === "N") freshTerrain();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+    else { state.lastT = 0; if (animating()) schedule(); else requestRender(); }
+  });
+
+  // ---------- 启动 ----------
+  reseedGrid();
+  syncOutputs();
+  if (reduceMotion || SHOT) state.time = 6.4;
+  buildTerrain();
+  resize();
+  requestRender();
+  if (reduceMotion && !SHOT) {
+    toggleBtn.textContent = "静态模式";
+    toggleBtn.title = "系统开启了减少动态效果，已显示静帧；拖动、缩放或调参仍会即时重绘";
+    stat.textContent = "已按「减少动态效果」降级为静帧";
+  } else if (!SHOT) {
+    schedule();
+  }
+})();
+</script>
+</body>
+</html>

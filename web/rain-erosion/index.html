@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>雨蚀地貌 · Rain Erosion</title>
+<style>
+  :root { --bg:#070b0c; --panel:rgba(14,22,22,.86); --line:rgba(150,220,190,.24); --txt:#eef7f1; --muted:#9db8ad; --accent:#7ee0a8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.85); letter-spacing: .02em; }
+  .hud p { color: #c8ddd3; font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.95); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(24,52,42,.75); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #06241a; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="雨蚀地貌：雨滴落在随机起伏的山地上，冲刷、搬运并沉积泥沙，逐渐雕出峡谷与河网；点击山坡可局部暴雨"></canvas>
+<header class="hud">
+  <h1>雨蚀地貌</h1>
+  <p>点击或拖动山坡下局部暴雨 · 空格暂停 · R 重置地形 · N 新地形 · C 等高线 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>降雨强度</span><input id="rain" type="range" min="30" max="900" step="10" value="260" /><output id="rainOut">260</output></label>
+    <label class="ctl"><span>侵蚀力</span><input id="erode" type="range" min="5" max="120" step="1" value="42" /><output id="erodeOut">0.42</output></label>
+    <label class="ctl"><span>沉积率</span><input id="deposit" type="range" min="5" max="120" step="1" value="30" /><output id="depositOut">0.30</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置地形</button>
+    <button type="button" id="fresh">新地形</button>
+    <button type="button" id="burst">来一场暴雨</button>
+    <button type="button" id="contour" aria-pressed="false">等高线</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并同步下够雨，直接展示被侵蚀出河网的地貌
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const GW = 240, GH = 150, N = GW * GH;          // 高度场分辨率（3:2 略宽，铺满 16:10 视口）
+  const TAU = Math.PI * 2;
+  const BR = 2;                                    // 侵蚀笔刷半径
+  const h = new Float32Array(N), wet = new Float32Array(N), wetTmp = new Float32Array(N);
+  const PALETTES = [
+    { name: "青绿", low: [9, 34, 32], mid: [52, 104, 72], high: [176, 160, 112], peak: [240, 236, 218], water: [96, 205, 238], wr: 0.85, wg: 0.96, wb: 1.0 },
+    { name: "赤岩", low: [40, 18, 14], mid: [122, 58, 36], high: [214, 152, 96], peak: [252, 232, 198], water: [127, 208, 255], wr: 0.95, wg: 0.9, wb: 0.82 },
+    { name: "暮蓝", low: [10, 22, 48], mid: [42, 74, 122], high: [142, 178, 217], peak: [238, 244, 255], water: [155, 232, 255], wr: 0.88, wg: 0.92, wb: 1.0 }
+  ];
+
+  // 侵蚀笔刷：5×5 高斯权重（归一化到和为 1）
+  const brush = [];
+  {
+    let sum = 0;
+    for (let oy = -BR; oy <= BR; oy++) for (let ox = -BR; ox <= BR; ox++) {
+      const w = Math.exp(-(ox * ox + oy * oy) / (2 * 1.25 * 1.25));
+      brush.push([ox, oy, w]); sum += w;
+    }
+    brush.forEach((b) => { b[2] /= sum; });
+  }
+
+  // ---------- 地形生成：哈希值噪声 + 脊状分形 ----------
+  let seed = 1337;
+  function hash2(ix, iy, s) {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(s, 144665);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  const sstep = (t) => t * t * (3 - 2 * t);
+  function vnoise(x, y, s) {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = sstep(x - ix), fy = sstep(y - iy);
+    const a = hash2(ix, iy, s), b = hash2(ix + 1, iy, s), c = hash2(ix, iy + 1, s), d = hash2(ix + 1, iy + 1, s);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function generateTerrain(s) {
+    seed = (s >>> 0) || 1;
+    let lo = Infinity, hi = -Infinity;
+    const tmp = new Float32Array(N);
+    const freqs = [3.2, 6.4, 12.8, 25.6, 51.2], amps = [1, 0.52, 0.27, 0.14, 0.07];
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+      let v = 0, ridge = 0, norm = 0;
+      for (let o = 0; o < freqs.length; o++) {
+        const nx = x / GW * freqs[o] * 1.6 + o * 17.3 + (seed % 97), ny = y / GH * freqs[o] * 1.6 + o * 9.1 + (seed % 53);
+        const n = vnoise(nx, ny, seed + o * 101);
+        v += n * amps[o];
+        ridge += (1 - Math.abs(2 * n - 1)) * amps[o] * (o === 0 ? 0.35 : 1);
+        norm += amps[o];
+      }
+      // 让画面中部偏右有一座主峰，四周是山脊与谷地
+      const dx = (x / GW - 0.56) * 1.5, dy = (y / GH - 0.46) * 1.4;
+      const dome = Math.exp(-(dx * dx + dy * dy) * 2.6) * 0.42;
+      const val = (v / norm) * 0.42 + (ridge / norm) * 0.58 + dome;
+      tmp[y * GW + x] = val;
+      if (val < lo) lo = val; if (val > hi) hi = val;
+    }
+    const span = hi - lo || 1;
+    for (let i = 0; i < N; i++) h[i] = 0.06 + 0.86 * ((tmp[i] - lo) / span);
+    wet.fill(0);
+    drops = 0; carved = 0;
+  }
+
+  // ---------- 雨滴侵蚀（基于粒子的水力侵蚀） ----------
+  let drops = 0, carved = 0;
+  let rainRate = 260, erodeFactor = 0.42, depositFactor = 0.30;
+  const INERTIA = 0.06, CAPACITY = 2.6, MIN_SLOPE = 0.001, GRAVITY = 3.5, EVAPORATE = 0.02, MAX_LIFE = 52;
+
+  function droplet(sx, sy) {
+    // 在 (sx, sy) 附近（默认整张图随机）投放一颗雨滴
+    let px = sx == null ? 0.5 + Math.random() * (GW - 3) : sx + (Math.random() - 0.5) * 5;
+    let py = sy == null ? 0.5 + Math.random() * (GH - 3) : sy + (Math.random() - 0.5) * 5;
+    px = Math.max(1, Math.min(GW - 2.001, px)); py = Math.max(1, Math.min(GH - 2.001, py));
+    let dx = 0, dy = 0, speed = 1, water = 1, sediment = 0;
+    for (let life = 0; life < MAX_LIFE; life++) {
+      const nx = px | 0, ny = py | 0, ci = ny * GW + nx;
+      const u = px - nx, v = py - ny;
+      const hNW = h[ci], hNE = h[ci + 1], hSW = h[ci + GW], hSE = h[ci + GW + 1];
+      const gx = (hNE - hNW) * (1 - v) + (hSE - hSW) * v;
+      const gy = (hSW - hNW) * (1 - u) + (hSE - hNE) * u;
+      const oldH = (hNW * (1 - u) + hNE * u) * (1 - v) + (hSW * (1 - u) + hSE * u) * v;
+      dx = dx * INERTIA - gx * (1 - INERTIA);
+      dy = dy * INERTIA - gy * (1 - INERTIA);
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-7) { const a = Math.random() * TAU; dx = Math.cos(a); dy = Math.sin(a); }
+      else { dx /= len; dy /= len; }
+      px += dx; py += dy;
+      if (px < 1 || px > GW - 2.001 || py < 1 || py > GH - 2.001) break;
+      const mx = px | 0, my = py | 0, mi = my * GW + mx, wu = px - mx, wv = py - my;
+      const newH = (h[mi] * (1 - wu) + h[mi + 1] * wu) * (1 - wv) + (h[mi + GW] * (1 - wu) + h[mi + GW + 1] * wu) * wv;
+      const deltaH = newH - oldH;
+      const capacity = Math.max(-deltaH, MIN_SLOPE) * speed * water * CAPACITY;
+
+      if (sediment > capacity || deltaH > 0) {
+        // 沉积：填进走过的低洼处
+        const amount = deltaH > 0 ? Math.min(deltaH, sediment) : (sediment - capacity) * depositFactor;
+        sediment -= amount;
+        h[ci] += amount * (1 - u) * (1 - v);
+        h[ci + 1] += amount * u * (1 - v);
+        h[ci + GW] += amount * (1 - u) * v;
+        h[ci + GW + 1] += amount * u * v;
+      } else {
+        // 侵蚀：按笔刷权重从周围均匀挖走泥土，但不能挖穿到比来路还低
+        const amount = Math.min((capacity - sediment) * erodeFactor * 0.5, -deltaH);
+        if (amount > 0) {
+          let taken = 0;
+          for (let b = 0; b < brush.length; b++) {
+            const ox = nx + brush[b][0], oy = ny + brush[b][1];
+            if (ox < 1 || oy < 1 || ox >= GW - 1 || oy >= GH - 1) continue;
+            const bi = oy * GW + ox;
+            const take = Math.min(amount * brush[b][2], Math.max(0, h[bi] - 0.02));
+            h[bi] -= take; taken += take;
+          }
+          sediment += taken; carved += taken;
+        }
+      }
+      // 记录水流痕迹（用于渲染河流 / 湿地高光），速度越快留下越深的湿痕
+      wet[ci] += 0.03 + 0.02 * Math.min(speed, 5);
+      if (wet[ci] > 4) wet[ci] = 4;
+      speed = Math.sqrt(Math.max(0, speed * speed - deltaH * GRAVITY));
+      water *= (1 - EVAPORATE);
+      if (water < 0.02) break;
+    }
+    drops++;
+    // 旧湿痕周期性淡去：只有近期仍有水流经过的低洼河道会保留高光
+    if ((drops & 15) === 0) { for (let i = 0; i < N; i++) wet[i] *= 0.985; }
+  }
+
+  // ---------- 河网：D8 最陡下降汇流累积 ----------
+  // 每个格子把上游来水全部推给 8 邻域里最陡的下坡邻居（按高度从高到低处理一遍），
+  // 累积量大的格子就是河道。它刻画的是“水往哪里汇”，与雨滴湿痕互补。
+  const flow = new Float32Array(N), order = new Int32Array(N);
+  function computeDrainage() {
+    for (let i = 0; i < N; i++) { order[i] = i; flow[i] = 1; }
+    order.sort((a, b) => h[b] - h[a]);
+    for (let k = 0; k < N; k++) {
+      const i = order[k];
+      const x = i % GW, y = (i / GW) | 0;
+      if (x < 1 || y < 1 || x >= GW - 1 || y >= GH - 1) continue;   // 边界直接流出图外
+      let best = -1, bestSlope = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const j = i + dy * GW + dx;
+        const slope = (h[i] - h[j]) / (dx && dy ? 1.41421356 : 1);
+        if (slope > bestSlope) { bestSlope = slope; best = j; }
+      }
+      if (best >= 0) flow[best] += flow[i];
+    }
+  }
+
+  // ---------- 着色：坡向光照 + 高度色带 + 水流高光 ----------
+  const off = document.createElement("canvas"); off.width = GW; off.height = GH;
+  const octx = off.getContext("2d");
+  const img = octx.createImageData(GW, GH);
+  const pix = img.data;
+  let paletteIdx = 0, contour = false;
+
+  function ramp(t, P) {
+    // 四段线性色带：低地 → 山坡 → 高地 → 雪峰
+    if (t < 0.34) { const k = t / 0.34; return [P.low[0] + (P.mid[0] - P.low[0]) * k, P.low[1] + (P.mid[1] - P.low[1]) * k, P.low[2] + (P.mid[2] - P.low[2]) * k]; }
+    if (t < 0.72) { const k = (t - 0.34) / 0.38; return [P.mid[0] + (P.high[0] - P.mid[0]) * k, P.mid[1] + (P.high[1] - P.mid[1]) * k, P.mid[2] + (P.high[2] - P.mid[2]) * k]; }
+    const k = Math.min(1, (t - 0.72) / 0.28);
+    return [P.high[0] + (P.peak[0] - P.high[0]) * k, P.high[1] + (P.peak[1] - P.high[1]) * k, P.high[2] + (P.peak[2] - P.high[2]) * k];
+  }
+
+  function paint() {
+    const P = PALETTES[paletteIdx];
+    // 平行光从左上方照来：L = normalize(-0.55, -0.62, 0.56)
+    const Lx = -0.55, Ly = -0.62, Lz = 0.56;
+    // 半程向量（视线沿 +z）H = normalize(L + (0,0,1))
+    const Hx = -0.324, Hy = -0.365, Hz = 0.92;
+    const EXAG = 26;
+    for (let y = 0, i = 0, p = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++, i++, p += 4) {
+        const xl = x > 0 ? i - 1 : i, xr = x < GW - 1 ? i + 1 : i;
+        const yu = y > 0 ? i - GW : i, yd = y < GH - 1 ? i + GW : i;
+        const hh = h[i];
+        const nx = -(h[xr] - h[xl]) * EXAG, ny = -(h[yd] - h[yu]) * EXAG;
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+        const diff = Math.max(0, (nx * Lx + ny * Ly + Lz) * inv);
+        const spec = Math.pow(Math.max(0, (nx * Hx + ny * Hy + Hz) * inv), 26);
+        const t = Math.max(0, Math.min(1, (hh - 0.06) / 0.86));
+        const base = ramp(t, P);
+        // 环境光 + 漫反射；谷底略压暗，峰顶提亮
+        const shade = 0.30 + 0.82 * diff + 0.10 * t;
+        let r = base[0] * shade, g = base[1] * shade, b = base[2] * shade;
+
+        // 等高线：每隔 1/26 高度画一条暗线，并让相邻色带轻微交替明暗
+        if (contour) {
+          const q = t * 26, band = Math.floor(q);
+          const frac = q - band;
+          if (frac < 0.09) { r *= 0.42; g *= 0.42; b *= 0.42; }
+          else if (band % 2 === 0) { r *= 1.08; g *= 1.08; b *= 1.08; }
+        }
+
+        // 水流 / 河流：湿痕越重越接近水色，并带一点镜面反光
+        const wv = wet[i];
+        if (wv > 0.12) {
+          // 湿痕轻的地方几乎不着色，只有河道里的强湿痕才呈现明显的水色
+          const w = Math.max(0, Math.min(0.9, (1 - Math.exp(-wv * 1.5) - 0.2) / 0.6));
+          const wr = P.water[0] * (0.45 + 0.55 * diff) + 255 * spec * 0.9;
+          const wg = P.water[1] * (0.45 + 0.55 * diff) + 255 * spec * 0.9;
+          const wb = P.water[2] * (0.45 + 0.55 * diff) + 255 * spec * 0.9;
+          r = r * (1 - w) + wr * w; g = g * (1 - w) + wg * w; b = b * (1 - w) + wb * w;
+        } else {
+          r += 255 * spec * 0.22; g += 255 * spec * 0.22; b += 255 * spec * 0.22;
+        }
+        // 河网：汇流累积量越大水面越宽越亮，峡谷底部的主河道清晰可辨
+        const fl = flow[i];
+        if (fl > 10) {
+          const rw = Math.min(0.86, Math.log(fl / 8) / 3.2) * (0.55 + 0.45 * Math.min(1, t + 0.35));
+          const rr = P.water[0] * (0.52 + 0.48 * diff) + 255 * spec * 0.9;
+          const rg = P.water[1] * (0.52 + 0.48 * diff) + 255 * spec * 0.9;
+          const rb = P.water[2] * (0.52 + 0.48 * diff) + 255 * spec * 0.9;
+          r = r * (1 - rw) + rr * rw; g = g * (1 - rw) + rg * rw; b = b * (1 - rw) + rb * rw;
+        }
+        // 电影感暗角
+        const vx = (x / GW - 0.5) * 2, vy = (y / GH - 0.5) * 2;
+        const vig = 1 - 0.22 * Math.max(0, vx * vx * 0.7 + vy * vy - 0.35);
+        pix[p] = r * vig; pix[p + 1] = g * vig; pix[p + 2] = b * vig; pix[p + 3] = 255;
+      }
+    }
+    octx.putImageData(img, 0, 0);
+  }
+
+  // ---------- 显示 ----------
+  let cssW = 1, cssH = 1, dpr = 1, scale = 1, dx = 0, dy = 0;
+  let paused = SHOT || reduceMotion, userPaused = paused;
+  const streaks = [];                             // 雨丝（仅作视觉氛围，不影响模拟）
+  for (let i = 0; i < 90; i++) streaks.push({ x: Math.random(), y: Math.random(), l: 0.02 + Math.random() * 0.035, s: 0.9 + Math.random() * 0.9 });
+
+  function resize() {
+    cssW = canvas.clientWidth || innerWidth; cssH = canvas.clientHeight || innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(dpr, Math.sqrt(2600000 / Math.max(1, cssW * cssH)));
+    canvas.width = Math.max(1, Math.round(cssW * dpr)); canvas.height = Math.max(1, Math.round(cssH * dpr));
+    scale = Math.max(cssW / GW, cssH / GH);       // cover：铺满视口
+    dx = (cssW - GW * scale) / 2; dy = (cssH - GH * scale) / 2;
+    draw();
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#05090a"; ctx.fillRect(0, 0, cssW, cssH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(off, dx, dy, GW * scale, GH * scale);
+    if (!paused && !reduceMotion && !SHOT) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(210,235,255,0.28)"; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const s of streaks) {
+        const x = dx + s.x * GW * scale, y = dy + s.y * GH * scale, len = s.l * GH * scale;
+        ctx.moveTo(x, y); ctx.lineTo(x - len * 0.18, y + len);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------- 主循环 ----------
+  let rainAcc = 0, last = 0, statTick = 0, frame = 0;
+  const bursts = [];
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      frame++;
+      rainAcc += dt * rainRate;
+      let budget = 28;                              // 每帧最多模拟 28 颗雨滴，保证低端设备也流畅
+      while (rainAcc >= 1 && budget-- > 0) { droplet(null, null); rainAcc -= 1; }
+      if (rainAcc > 40) rainAcc = 40;
+      if (frame % 90 === 0) computeDrainage();      // 地形缓慢变化，河网每 1.5 秒左右重算一次
+      for (let b = 0; b < bursts.length && budget > 0; b++) {
+        const q = bursts[b];
+        const k = Math.min(q.left, budget, 6);
+        for (let i = 0; i < k; i++) droplet(q.x, q.y);
+        q.left -= k; budget -= k;
+      }
+      while (bursts.length && bursts[0].left <= 0) bursts.shift();
+      // 湿痕缓慢蒸发；雨丝下落
+      for (let i = 0; i < N; i++) wet[i] *= 0.9982;
+      for (const s of streaks) { s.y += dt * s.s * 0.9; s.x -= dt * s.s * 0.16; if (s.y > 1.05) { s.y = -0.05; s.x = Math.random() * 1.1; } }
+      if (frame % 2 === 0) { paint(); draw(); }
+      if (now - statTick > 300) {
+        statTick = now;
+        let peak = 0, sum = 0;
+        for (let i = 0; i < N; i++) { const v = h[i]; if (v > peak) peak = v; sum += v; }
+        $("stat").textContent = `已降雨 ${drops.toLocaleString()} 滴 · 最高峰 ${(peak * 3000).toFixed(0)} m · 平均海拔 ${(sum / N * 3000).toFixed(0)} m · 搬运泥沙 ${(carved * 180).toFixed(0)} 吨`;
+      }
+    } else if (frame === 0) {
+      paint(); draw(); frame = 1;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 交互 ----------
+  function toGrid(e) {
+    const r = canvas.getBoundingClientRect();
+    return [((e.clientX - r.left) - dx) / scale, ((e.clientY - r.top) - dy) / scale];
+  }
+  let down = false, lastBurst = 0;
+  function addBurst(e, count) {
+    const [gx, gy] = toGrid(e);
+    if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) return;
+    bursts.push({ x: gx, y: gy, left: count });
+    if (paused && !SHOT) {
+      for (let i = 0; i < Math.min(count, 50); i++) droplet(gx, gy);
+      computeDrainage(); paint(); draw();
+    }
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    down = true; canvas.setPointerCapture(e.pointerId);
+    addBurst(e, 180); lastBurst = performance.now();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!down || performance.now() - lastBurst < 70) return;
+    lastBurst = performance.now();
+    addBurst(e, 60);
+  });
+  const stop = () => { down = false; };
+  canvas.addEventListener("pointerup", stop);
+  canvas.addEventListener("pointercancel", stop);
+
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("rainOut").textContent = rainRate; $("erodeOut").textContent = erodeFactor.toFixed(2); $("depositOut").textContent = depositFactor.toFixed(2);
+    toggleBtn.textContent = paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(paused));
+    $("contour").setAttribute("aria-pressed", String(contour));
+  }
+  function resetTerrain() { bursts.length = 0; generateTerrain(seed); computeDrainage(); rainAcc = 0; paint(); draw(); }
+  function freshTerrain() { bursts.length = 0; generateTerrain((Math.random() * 0xffffffff) >>> 0); computeDrainage(); rainAcc = 0; paint(); draw(); }
+  $("rain").addEventListener("input", (e) => { rainRate = +e.target.value; sync(); });
+  $("erode").addEventListener("input", (e) => { erodeFactor = +e.target.value / 100; sync(); });
+  $("deposit").addEventListener("input", (e) => { depositFactor = +e.target.value / 100; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", resetTerrain);
+  $("fresh").addEventListener("click", freshTerrain);
+  $("burst").addEventListener("click", () => { for (let k = 0; k < 6; k++) bursts.push({ x: GW * (0.15 + 0.14 * k + Math.random() * 0.04), y: GH * (0.25 + Math.random() * 0.5), left: 140 }); });
+  $("contour").addEventListener("click", () => { contour = !contour; sync(); paint(); draw(); });
+  $("palette").addEventListener("click", () => { paletteIdx = (paletteIdx + 1) % PALETTES.length; paint(); draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") resetTerrain();
+    else if (e.key === "n" || e.key === "N") freshTerrain();
+    else if (e.key === "c" || e.key === "C") $("contour").click();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 120); });
+
+  // ---------- 启动 ----------
+  if (SHOT) {
+    generateTerrain(0x5eed42);
+    rainRate = 600; erodeFactor = 0.42; depositFactor = 0.30;
+    for (let i = 0; i < 20000; i++) droplet(null, null);
+    computeDrainage();
+    paint();
+  } else {
+    generateTerrain((Math.random() * 0xffffffff) >>> 0);
+    if (paused) { for (let i = 0; i < 3000; i++) droplet(null, null); }   // 减少动态偏好：直接给一张下过雨的地貌
+    computeDrainage();
+    paint();
+  }
+  sync();
+  resize();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

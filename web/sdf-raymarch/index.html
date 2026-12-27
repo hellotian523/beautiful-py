@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>SDF 光线步进：软影雕塑 · Raymarch Atelier</title>
+<style>
+  :root { --bg:#05060d; --panel:rgba(13,15,28,.84); --line:rgba(160,178,255,.22); --txt:#eef1ff; --muted:#9aa6c8; --accent:#ffb454; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #view.drag { cursor: grabbing; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.85); letter-spacing: .02em; }
+  .hud p { color: #c6cdea; font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.95); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(30,36,68,.78); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #221402; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .fallback { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px; background: #06070f; }
+  .fallback[hidden] { display: none; }
+  .fallback img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; }
+  .fb-card { position: relative; max-width: 460px; background: rgba(10,12,24,.9); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: grid; gap: 8px; }
+  .fb-card h2 { font-size: 18px; }
+  .fb-card p { color: var(--muted); font-size: 13.5px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="SDF 光线步进场景：一个由球、环面与圆角方块平滑融合并缓慢旋转的雕塑，带软阴影与环境遮蔽；拖动旋转视角，光源跟随指针"></canvas>
+<div class="fallback" id="fallback" hidden>
+  <img id="fallbackImg" src="../../assets/previews/sdf_raymarch.jpg" alt="SDF 光线步进作品的静态海报" />
+  <div class="fb-card">
+    <h2>WebGL 没能启动</h2>
+    <p id="fbReason">当前浏览器或设备暂时无法创建 WebGL 上下文，所以无法实时渲染这个光线步进场景。</p>
+    <p>上面是作品的静态海报；换用支持 WebGL 的浏览器，或在浏览器设置里开启硬件加速后刷新，就能拖动旋转并调节参数。</p>
+  </div>
+</div>
+<header class="hud">
+  <h1>SDF 光线步进 · 软影雕塑</h1>
+  <p>拖动旋转视角 · 移动指针改变光源位置 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>融合平滑度</span><input id="k" type="range" min="4" max="70" step="1" value="26" /><output id="kOut">0.26</output></label>
+    <label class="ctl"><span>光源高度</span><input id="light" type="range" min="20" max="160" step="2" value="85" /><output id="lightOut">0.85</output></label>
+    <label class="ctl"><span>金属光泽</span><input id="metal" type="range" min="0" max="100" step="1" value="55" /><output id="metalOut">0.55</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const SHOT = /[?&]shot=1/.test(location.search);
+  const FORCE_FB = /[?&]gl=0/.test(location.search);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (SHOT) document.body.classList.add("clean");
+
+  function showFallback(reason) {
+    document.getElementById("fallback").hidden = false;
+    if (reason) document.getElementById("fbReason").textContent = reason;
+    document.querySelector(".hud").hidden = true;
+    document.getElementById("panel").hidden = true;
+  }
+
+  const VS = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+  `;
+  const FS = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform vec2 uMouse;
+    uniform vec2 uOrbit;
+    uniform float uK;
+    uniform float uLightY;
+    uniform float uMetal;
+    uniform float uPal;
+    uniform float uPress;
+
+    mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+    float smin(float a, float b, float k) {
+      float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+      return mix(b, a, h) - k * h * (1.0 - h);
+    }
+    float sdSphere(vec3 p, float r) { return length(p) - r; }
+    float sdTorus(vec3 p, vec2 t) { vec2 q = vec2(length(p.xz) - t.x, p.y); return length(q) - t.y; }
+    float sdRoundBox(vec3 p, vec3 b, float r) {
+      vec3 q = abs(p) - b;
+      return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+    }
+    float sdOcta(vec3 p, float s) {
+      p = abs(p);
+      return (p.x + p.y + p.z - s) * 0.57735027;
+    }
+
+    // 场景：环形、球体、圆角方块与八面体沿轨道公转并平滑融合，落在一块带浅浮雕的台面上
+    float map(vec3 p) {
+      float t = uTime * 0.34;
+      vec3 q = p;
+      q.xz *= rot(t * 0.9);
+      q.xy *= rot(0.38 * sin(t * 0.7));
+
+      float ring = sdTorus(q, vec2(1.02, 0.3));
+      vec3 sp = q - vec3(0.0, 0.86 * sin(t * 1.25), 0.0);
+      sp.xz *= rot(-t * 1.4);
+      float orb = sdSphere(sp, 0.5);
+      vec3 bp = q - vec3(0.0, 0.0, 0.0);
+      bp.xy *= rot(-0.5 * sin(t * 0.8));
+      bp.yz *= rot(0.6 * cos(t * 0.6));
+      float box = sdRoundBox(bp, vec3(0.4), 0.14);
+      vec3 op = q - vec3(1.5 * cos(t * 1.1), 0.1 + 0.5 * sin(t * 1.7), 1.5 * sin(t * 1.1));
+      op.xy *= rot(t * 2.0);
+      float oct = sdOcta(op, 0.42);
+      float k = uK;
+      float d = smin(smin(ring, orb, k), box, k);
+      d = smin(d, oct, k * 0.8);
+      // 台面：轻微的同心波纹，让软阴影有落点
+      float ground = p.y + 1.5 + 0.035 * sin(length(p.xz) * 4.5);
+      return min(d, ground);
+    }
+
+    vec3 calcNormal(vec3 p) {
+      vec2 e = vec2(0.0015, 0.0);
+      return normalize(vec3(
+        map(p + e.xyy) - map(p - e.xyy),
+        map(p + e.yxy) - map(p - e.yxy),
+        map(p + e.yyx) - map(p - e.yyx)));
+    }
+
+    float softShadow(vec3 ro, vec3 rd, float mint, float maxt, float k) {
+      float res = 1.0, t = mint;
+      for (int i = 0; i < 28; i++) {
+        float h = map(ro + rd * t);
+        if (h < 0.001) return 0.0;
+        res = min(res, k * h / t);
+        t += clamp(h, 0.03, 0.45);
+        if (t > maxt) break;
+      }
+      return clamp(res, 0.0, 1.0);
+    }
+
+    float calcAO(vec3 p, vec3 n) {
+      float occ = 0.0, sca = 1.0;
+      for (int i = 0; i < 5; i++) {
+        float h = 0.02 + 0.13 * float(i);
+        float d = map(p + n * h);
+        occ += (h - d) * sca;
+        sca *= 0.72;
+      }
+      return clamp(1.0 - 1.6 * occ, 0.0, 1.0);
+    }
+
+    vec3 palette(float t) {
+      vec3 a = vec3(0.52, 0.5, 0.56), b = vec3(0.44, 0.42, 0.44);
+      vec3 c = vec3(1.0, 1.0, 1.0), d = vec3(0.02, 0.22, 0.48);
+      if (uPal > 0.5 && uPal < 1.5) { a = vec3(0.5, 0.46, 0.5); b = vec3(0.5, 0.42, 0.4); d = vec3(0.0, 0.12, 0.32); }
+      else if (uPal > 1.5) { a = vec3(0.46, 0.52, 0.5); b = vec3(0.42, 0.46, 0.46); d = vec3(0.16, 0.34, 0.62); }
+      return a + b * cos(6.28318 * (c * t + d));
+    }
+
+    vec3 skyColor(vec3 rd) {
+      float h = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
+      vec3 top = vec3(0.012, 0.016, 0.042);
+      vec3 hor = palette(0.55 + 0.08 * uPal) * 0.2;
+      vec3 col = mix(hor, top, smoothstep(0.46, 0.72, h));
+      // 稀疏星点
+      vec2 sp = rd.xz / max(0.25, abs(rd.y) + 0.35) * 22.0;
+      float star = smoothstep(0.996, 1.0, fract(sin(dot(floor(sp), vec2(12.9898, 78.233))) * 43758.5453));
+      return col + star * 0.5 * smoothstep(0.05, 0.4, rd.y);
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy * 2.0 - uRes) / min(uRes.x, uRes.y);
+      float yaw = uOrbit.x + 0.35 * sin(uTime * 0.13);
+      float pitch = clamp(uOrbit.y, -0.25, 0.85);
+      float radius = 4.6;
+      vec3 ro = vec3(sin(yaw) * cos(pitch), sin(pitch) + 0.22, cos(yaw) * cos(pitch)) * radius;
+      ro.y = max(ro.y, 0.3);
+      vec3 ta = vec3(0.0, -0.05, 0.0);
+      vec3 ww = normalize(ta - ro);
+      vec3 uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0)));
+      vec3 vv = cross(uu, ww);
+      vec3 rd = normalize(uv.x * uu + uv.y * vv + 1.75 * ww);
+
+      // 指针位置决定主光方向：水平 ±2.4，垂直由滑杆控制
+      vec2 m = clamp(uMouse, vec2(-1.0), vec2(1.0));
+      vec3 lightPos = vec3(m.x * 3.2, 1.6 + uLightY * 2.2, 2.5 + m.y * 1.6);
+      vec3 lightCol = mix(vec3(1.0, 0.84, 0.62), vec3(0.72, 0.86, 1.0), 0.25 + 0.25 * uPal);
+
+      float t = 0.0;
+      float hit = 0.0;
+      float glow = 0.0;
+      const float MAXT = 16.0;
+      for (int i = 0; i < 88; i++) {
+        vec3 p = ro + rd * t;
+        float d = map(p);
+        glow += 0.022 / (1.0 + d * d * 14.0);
+        if (d < 0.0012) { hit = 1.0; break; }
+        t += d * 0.82;
+        if (t > MAXT) break;
+      }
+
+      vec3 col = skyColor(rd);
+      if (hit > 0.5) {
+        vec3 p = ro + rd * t;
+        vec3 n = calcNormal(p);
+        vec3 l = normalize(lightPos - p);
+        float diff = clamp(dot(n, l), 0.0, 1.0);
+        float sh = softShadow(p + n * 0.012, l, 0.03, 9.0, 11.0);
+        float ao = calcAO(p, n);
+        float fres = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 4.0);
+
+        // 材质色：跟随法线与位置在配色带里循环
+        float band = 0.5 + 0.5 * sin(p.y * 1.3 + p.x * 0.7 + uTime * 0.2) + 0.12 * uPal;
+        vec3 base = mix(palette(band), vec3(0.36, 0.38, 0.44), 0.35 * uMetal);
+        float isGround = step(p.y, -1.42);
+        vec3 groundCol = mix(vec3(0.045, 0.05, 0.075), palette(0.15 + 0.2 * uPal) * 0.22, 0.55);
+        float rings = smoothstep(0.44, 0.5, abs(fract(length(p.xz) * 0.55 - uTime * 0.03) - 0.5));
+        groundCol += rings * 0.06 * palette(0.3 + uPal * 0.2);
+        base = mix(base, groundCol, isGround);
+
+        // 高光：金属光泽越强，高光越紧
+        vec3 h = normalize(l - rd);
+        float gloss = mix(18.0, 140.0, uMetal);
+        float spec = pow(clamp(dot(n, h), 0.0, 1.0), gloss) * mix(0.25, 1.15, uMetal);
+        vec3 r = reflect(rd, n);
+        vec3 env = skyColor(r) * mix(0.25, 0.9, uMetal);
+
+        float atten = 1.0 / (1.0 + 0.045 * dot(lightPos - p, lightPos - p));
+        col = base * (0.16 + 1.25 * diff * sh * atten) * ao * lightCol;
+        col += base * env * (0.35 + 0.5 * fres) * (0.35 + 0.65 * uMetal);
+        col += lightCol * spec * sh * atten * 2.2;
+        col += vec3(0.35, 0.5, 0.95) * fres * 0.28 * ao;
+
+        float fog = 1.0 - exp(-0.00026 * t * t * t);
+        col = mix(col, skyColor(rd), clamp(fog, 0.0, 0.85));
+      } else {
+        col += palette(0.55 + 0.15 * uPal) * glow * 0.32;
+      }
+
+      // 按压缩与调色
+      col = col / (1.0 + col * 0.55);
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.82));
+      vec2 q = vUv - 0.5;
+      col *= 1.0 - 0.42 * dot(q, q);
+      // 细微抖动，避免暗部色带
+      float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      col += dither * 0.012;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `;
+
+  // ---------- WebGL 初始化（失败时显示静态海报兜底） ----------
+  let gl = null;
+  if (!FORCE_FB) {
+    try { gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance" }) || canvas.getContext("experimental-webgl"); } catch (e) { gl = null; }
+  }
+  if (!gl) { showFallback(); return; }
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader compile error");
+    return s;
+  }
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "program link error");
+  } catch (err) {
+    showFallback("着色器编译失败：" + (err && err.message ? err.message : "未知错误"));
+    return;
+  }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {};
+  ["uRes", "uTime", "uMouse", "uOrbit", "uK", "uLightY", "uMetal", "uPal", "uPress"].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+
+  // ---------- 状态 ----------
+  const DEFAULTS = { k: 26, light: 85, metal: 55 };
+  const state = {
+    k: DEFAULTS.k, light: DEFAULTS.light, metal: DEFAULTS.metal, pal: 0,
+    yaw: 0.7, pitch: 0.34, orbitYaw: 0.7, orbitPitch: 0.34,
+    mx: 0.35, my: 0.0, tmx: 0.35, tmy: 0.0, press: 0, tpress: 0,
+    paused: false, time: 0, dragging: false, lastX: 0, lastY: 0, lastT: 0,
+    scale: 1, dprCap: 1.5, frames: 0, acc: 0, fps: 0, w: 0, h: 0
+  };
+  const $ = (id) => document.getElementById(id);
+  const kEl = $("k"), lightEl = $("light"), metalEl = $("metal"), stat = $("stat"), toggleBtn = $("toggle"), panel = $("panel");
+
+  function syncOutputs() {
+    $("kOut").textContent = (state.k / 100).toFixed(2);
+    $("lightOut").textContent = (state.light / 100).toFixed(2);
+    $("metalOut").textContent = (state.metal / 100).toFixed(2);
+  }
+  kEl.addEventListener("input", () => { state.k = +kEl.value; syncOutputs(); requestRender(); });
+  lightEl.addEventListener("input", () => { state.light = +lightEl.value; syncOutputs(); requestRender(); });
+  metalEl.addEventListener("input", () => { state.metal = +metalEl.value; syncOutputs(); requestRender(); });
+
+  // ---------- 尺寸与性能自适应 ----------
+  function resize() {
+    const cssW = Math.max(1, canvas.clientWidth), cssH = Math.max(1, window.innerHeight || document.documentElement.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, state.dprCap);
+    const q = SHOT ? 1 : state.scale;
+    const w = Math.max(160, Math.round(cssW * dpr * q)), h = Math.max(120, Math.round(cssH * dpr * q));
+    if (w !== state.w || h !== state.h) {
+      state.w = w; state.h = h;
+      canvas.width = w; canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+  window.addEventListener("resize", () => { resize(); requestRender(); });
+
+  function draw() {
+    resize();
+    gl.uniform2f(U.uRes, state.w, state.h);
+    gl.uniform1f(U.uTime, SHOT ? 7.2 : state.time);
+    gl.uniform2f(U.uMouse, state.mx, state.my);
+    gl.uniform2f(U.uOrbit, state.yaw, state.pitch);
+    gl.uniform1f(U.uK, Math.max(0.03, state.k / 100));
+    gl.uniform1f(U.uLightY, state.light / 100);
+    gl.uniform1f(U.uMetal, state.metal / 100);
+    gl.uniform1f(U.uPal, state.pal);
+    gl.uniform1f(U.uPress, state.press);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  let rafId = 0, pending = false;
+  const animating = () => !state.paused && !reduceMotion && !document.hidden && !SHOT;
+  function requestRender() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; draw(); });
+  }
+
+  function frame(now) {
+    rafId = 0;
+    if (document.hidden) return;
+    const dt = state.lastT ? Math.min(0.05, (now - state.lastT) / 1000) : 0.016;
+    state.lastT = now;
+    if (animating()) {
+      state.time += dt;
+      // 指针与视角做平滑跟随
+      const ease = 1 - Math.pow(0.001, dt);
+      state.mx += (state.tmx - state.mx) * ease;
+      state.my += (state.tmy - state.my) * ease;
+      state.press += (state.tpress - state.press) * ease;
+      state.yaw += (state.orbitYaw - state.yaw) * Math.min(1, dt * 6);
+      state.pitch += (state.orbitPitch - state.pitch) * Math.min(1, dt * 6);
+    }
+    draw();
+    // 帧率统计与分辨率自适应
+    state.frames++; state.acc += dt;
+    if (state.acc >= 0.5) {
+      state.fps = state.frames / state.acc;
+      state.frames = 0; state.acc = 0;
+      if (!SHOT) {
+        if (state.fps < 26 && state.scale > 0.5) { state.scale = Math.max(0.5, state.scale * 0.86); resize(); }
+        else if (state.fps > 54 && state.scale < 1) { state.scale = Math.min(1, state.scale * 1.08); resize(); }
+        if (state.fps < 20 && state.dprCap > 1) state.dprCap = 1;
+      }
+      stat.textContent = state.fps.toFixed(0) + " fps · " + Math.round(state.scale * 100) + "% · " + state.w + "×" + state.h;
+    }
+    schedule();
+  }
+  function schedule() { if (!rafId && !document.hidden && !SHOT) rafId = requestAnimationFrame(frame); }
+
+  // ---------- 交互：鼠标 / 触摸 ----------
+  function pointerPos(e) {
+    if (SHOT) return;
+    const r = canvas.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    const y = 1 - ((e.clientY - r.top) / Math.max(1, r.height)) * 2;
+    state.tmx = Math.max(-1, Math.min(1, x));
+    state.tmy = Math.max(-1, Math.min(1, y));
+    if (!animating()) { state.mx = state.tmx; state.my = state.tmy; }
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    pointerPos(e);
+    state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY; state.tpress = 1;
+    canvas.classList.add("drag");
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (!animating()) { state.press = 1; state.orbitYaw = state.yaw; state.orbitPitch = state.pitch; requestRender(); }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    pointerPos(e);
+    if (state.dragging) {
+      const dx = e.clientX - state.lastX, dy = e.clientY - state.lastY;
+      state.lastX = e.clientX; state.lastY = e.clientY;
+      state.orbitYaw -= dx * 0.007;
+      state.orbitPitch = Math.max(-0.2, Math.min(0.82, state.orbitPitch + dy * 0.005));
+      if (!animating()) { state.yaw = state.orbitYaw; state.pitch = state.orbitPitch; requestRender(); }
+    } else if (!animating()) requestRender();
+  });
+  function endDrag(e) {
+    if (!state.dragging) return;
+    state.dragging = false; state.tpress = 0;
+    canvas.classList.remove("drag");
+    if (e && e.pointerId !== undefined) { try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ } }
+    if (!animating()) { state.press = 0; requestRender(); }
+  }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", () => { if (!state.dragging) { state.tpress = 0; if (!animating()) { state.press = 0; requestRender(); } } });
+
+  // ---------- 按钮与键盘 ----------
+  function togglePause() {
+    state.paused = !state.paused;
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+    state.lastT = 0;
+    if (!state.paused) schedule(); else requestRender();
+  }
+  function resetAll() {
+    state.k = DEFAULTS.k; state.light = DEFAULTS.light; state.metal = DEFAULTS.metal;
+    kEl.value = state.k; lightEl.value = state.light; metalEl.value = state.metal;
+    state.pal = 0; state.orbitYaw = 0.7; state.orbitPitch = 0.34; state.yaw = 0.7; state.pitch = 0.34;
+    state.tmx = 0.35; state.tmy = 0; state.mx = 0.35; state.my = 0; state.press = 0; state.tpress = 0;
+    state.time = reduceMotion || SHOT ? 7.2 : 0; state.paused = false; state.lastT = 0;
+    toggleBtn.textContent = "暂停"; toggleBtn.setAttribute("aria-pressed", "false");
+    syncOutputs(); requestRender(); schedule();
+  }
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => { state.pal = (state.pal + 1) % 3; requestRender(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+    else { state.lastT = 0; if (animating()) schedule(); else requestRender(); }
+  });
+
+  // ---------- 启动 ----------
+  syncOutputs();
+  if (reduceMotion || SHOT) state.time = 7.2;
+  resize();
+  draw();
+  if (reduceMotion && !SHOT) {
+    toggleBtn.textContent = "静态模式";
+    toggleBtn.title = "系统开启了减少动态效果，已显示静帧；拖动或调参仍会即时重绘";
+    stat.textContent = "已按「减少动态效果」降级为静帧";
+  } else if (!SHOT) {
+    state.fps = 0;
+    schedule();
+  }
+})();
+</script>
+</body>
+</html>

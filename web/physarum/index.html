@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>黏菌网络 · Physarum</title>
+<style>
+  :root { --bg:#070604; --panel:rgba(26,20,10,.84); --line:rgba(251,191,36,.26); --txt:#fff8e7; --muted:#c2ae86; --accent:#fbbf24; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(860px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 150px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #fde68a; min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(74,52,16,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #2c1c02; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="黏菌网络：成千上万个黏菌粒子沿自身留下的信息素轨迹爬行、感知左右并转向，逐渐织出会呼吸的输送网络；按住拖动可投放食物"></canvas>
+<header class="hud">
+  <h1>黏菌网络</h1>
+  <p>Physarum 多粒子信息素模型 · 按住拖动投放食物 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>黏菌数量</span><input id="agents" type="range" min="1500" max="12000" step="500" value="7000" /><output id="agentsOut">7000</output></label>
+    <label class="ctl"><span>感知角度</span><input id="angle" type="range" min="8" max="70" step="1" value="34" /><output id="angleOut">34°</output></label>
+    <label class="ctl"><span>转向幅度</span><input id="turn" type="range" min="6" max="60" step="1" value="30" /><output id="turnOut">30°</output></label>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>感知距离</span><input id="dist" type="range" min="3" max="22" step="1" value="9" /><output id="distOut">9</output></label>
+    <label class="ctl"><span>信息素衰减</span><input id="decay" type="range" min="2" max="40" step="1" value="10" /><output id="decayOut">0.10</output></label>
+    <label class="ctl"><span>爬行速度</span><input id="speed" type="range" min="4" max="20" step="1" value="10" /><output id="speedOut">1.0</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="blob">投放食物</button>
+    <button type="button" id="palette" aria-pressed="false">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并同步演化到网络成形
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const MAXA = 12000;
+  const GW = 320, GH = 200, N = GW * GH;           // 信息素网格（3:2 左右，与缩略图同比例）
+  const trail = new Float32Array(N), temp = new Float32Array(N);
+  const ax = new Float32Array(MAXA), ay = new Float32Array(MAXA), ah = new Float32Array(MAXA);
+  let nAgents = 7000, senseAngle = 34, turnAngle = 30, senseDist = 9, decay = 0.10, speedScale = 1.0, paletteIdx = 0;
+  let paused = reduceMotion, userPaused = false;
+  let W = 1280, H = 760, dirty = true, steps = 0;
+
+  const PALETTES = [
+    { bg: [7, 6, 4], lo: [88, 38, 4], mid: [251, 146, 20], hi: [255, 247, 214] },      // 琥珀
+    { bg: [3, 8, 10], lo: [8, 60, 68], mid: [34, 211, 238], hi: [236, 254, 255] },     // 青碧
+    { bg: [8, 4, 12], lo: [60, 20, 96], mid: [192, 132, 252], hi: [253, 244, 255] },   // 紫晶
+    { bg: [4, 8, 5], lo: [16, 64, 30], mid: [134, 239, 172], hi: [240, 253, 244] }     // 苔绿
+  ];
+
+  const off = document.createElement("canvas"); off.width = GW; off.height = GH;
+  const octx = off.getContext("2d");
+  const img = octx.createImageData(GW, GH);
+  const pix = img.data;
+
+  const offCanvas = document.createElement("canvas");
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    dirty = true; draw();
+  }
+  function draw() {
+    if (!dirty) return;
+    dirty = false;
+    octx.putImageData(img, 0, 0);
+    // 背景
+    ctx.fillStyle = `rgb(${PALETTES[paletteIdx].bg.join(",")})`; ctx.fillRect(0, 0, W, H);
+    // 保持比例居中铺满（cover）
+    const s = Math.max(W / GW, H / GH), dw = GW * s, dh = GH * s;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+
+  function paint() {
+    const P = PALETTES[paletteIdx], { bg, lo, mid, hi } = P;
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+      // 非线性映射：轻微信息素几乎不可见，明亮处趋向高光
+      let v = trail[i];
+      let t = 1 - Math.exp(-v * 0.118);
+      if (t < 0) t = 0; else if (t > 1) t = 1;
+      let r, g, b;
+      if (t < 0.45) {
+        const u = t / 0.45;
+        r = bg[0] + (lo[0] - bg[0]) * u; g = bg[1] + (lo[1] - bg[1]) * u; b = bg[2] + (lo[2] - bg[2]) * u;
+      } else if (t < 0.82) {
+        const u = (t - 0.45) / 0.37;
+        r = lo[0] + (mid[0] - lo[0]) * u; g = lo[1] + (mid[1] - lo[1]) * u; b = lo[2] + (mid[2] - lo[2]) * u;
+      } else {
+        const u = (t - 0.82) / 0.18;
+        r = mid[0] + (hi[0] - mid[0]) * u; g = mid[1] + (hi[1] - mid[1]) * u; b = mid[2] + (hi[2] - mid[2]) * u;
+      }
+      pix[p] = r; pix[p + 1] = g; pix[p + 2] = b; pix[p + 3] = 255;
+    }
+  }
+
+  function spawn() {
+    for (let i = 0; i < MAXA; i++) {
+      ax[i] = Math.random() * GW; ay[i] = Math.random() * GH; ah[i] = Math.random() * Math.PI * 2;
+    }
+  }
+  function clearField() { trail.fill(0); temp.fill(0); }
+
+  // 往信息素场里撒一团食物（也用于初始的几个种子团）
+  function blobAt(cx, cy, r, amt) {
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(GW - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(GH - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d <= r) trail[y * GW + x] += amt * (1 - d / (r + 1));
+    }
+  }
+
+  // 一步：模糊 + 衰减 → 粒子感知左右并转向 → 前进 → 沉积信息素
+  function step(dt) {
+    // 1) 五点模糊 + 衰减
+    const keep = 1 - decay;
+    for (let y = 0; y < GH; y++) {
+      const row = y * GW, up = ((y + GH - 1) % GH) * GW, dn = ((y + 1) % GH) * GW;
+      for (let x = 0; x < GW; x++) {
+        const l = x === 0 ? GW - 1 : x - 1, r = x === GW - 1 ? 0 : x + 1;
+        temp[row + x] = ((trail[row + l] + trail[row + r] + trail[up + x] + trail[dn + x]) * 0.25 * 0.5 + trail[row + x] * 0.5) * keep;
+      }
+    }
+    trail.set(temp);
+
+    // 2) 粒子
+    const sa = senseAngle * Math.PI / 180, ta = turnAngle * Math.PI / 180;
+    const sd = senseDist, sp = speedScale * 60 * dt;          // 每帧约 1 格（以 60fps 计）
+    const n = nAgents | 0;
+    for (let i = 0; i < n; i++) {
+      let x = ax[i], y = ay[i], h = ah[i];
+      const c = Math.cos(h), s = Math.sin(h);
+      const fx = x + c * sd, fy = y + s * sd;
+      const lx = x + Math.cos(h - sa) * sd, ly = y + Math.sin(h - sa) * sd;
+      const rx = x + Math.cos(h + sa) * sd, ry = y + Math.sin(h + sa) * sd;
+      const vF = sample(fx, fy), vL = sample(lx, ly), vR = sample(rx, ry);
+      // 旋转到三个方向中信息素最大的那个（随机打破平局）
+      if (vF > vL && vF > vR) { /* 保持直行 */ }
+      else if (vL > vR) h -= ta * (0.6 + Math.random() * 0.8);
+      else if (vR > vL) h += ta * (0.6 + Math.random() * 0.8);
+      else h += (Math.random() - 0.5) * ta * 2;
+      x += Math.cos(h) * sp; y += Math.sin(h) * sp;
+      if (x < 0) x += GW; else if (x >= GW) x -= GW;
+      if (y < 0) y += GH; else if (y >= GH) y -= GH;
+      ax[i] = x; ay[i] = y; ah[i] = h;
+      const id = (y | 0) * GW + (x | 0);
+      trail[id] += 1.0;
+      if (trail[id] > 60) trail[id] = 60;
+    }
+    steps++;
+  }
+
+  // 双线性采样（环绕边界）
+  function sample(x, y) {
+    let x0 = Math.floor(x), y0 = Math.floor(y);
+    const tx = x - x0, ty = y - y0;
+    x0 = ((x0 % GW) + GW) % GW; y0 = ((y0 % GH) + GH) % GH;
+    const x1 = x0 + 1 === GW ? 0 : x0 + 1, y1 = y0 + 1 === GH ? 0 : y0 + 1;
+    const a = trail[y0 * GW + x0], b = trail[y0 * GW + x1], c = trail[y1 * GW + x0], d = trail[y1 * GW + x1];
+    return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+  }
+
+  function reset() {
+    clearField();
+    // 五个食物团：中心一个 + 四周四个，粒子会自己把它们连成网络
+    blobAt(GW * 0.50, GH * 0.50, 13, 26); blobAt(GW * 0.20, GH * 0.26, 11, 24); blobAt(GW * 0.80, GH * 0.26, 11, 24);
+    blobAt(GW * 0.20, GH * 0.76, 11, 24); blobAt(GW * 0.80, GH * 0.76, 11, 24);
+    spawn(); steps = 0; dirty = true;
+  }
+
+  let last = 0, statTick = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      step(dt);
+      paint();
+      dirty = true;
+      draw();
+    }
+    if (now - statTick > 180) {
+      statTick = now;
+      document.getElementById("stat").textContent = `黏菌 ${nAgents.toLocaleString()} 只 · 已演化 ${steps} 步 · 网格 ${GW}×${GH}`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：按住拖动往信息素场投放食物
+  function toGrid(e) {
+    const r = canvas.getBoundingClientRect();
+    const s = Math.max(W / GW, H / GH);
+    const gx = ((e.clientX - r.left) * (W / r.width) - (W - GW * s) / 2) / s;
+    const gy = ((e.clientY - r.top) * (H / r.height) - (H - GH * s) / 2) / s;
+    return [gx, gy];
+  }
+  let dragging = false, lastDrop = 0;
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); const [x, y] = toGrid(e); blobAt(x, y, 16, 30); lastDrop = performance.now(); if (paused) { paint(); dirty = true; draw(); } });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const now = performance.now(); if (now - lastDrop < 40) return; lastDrop = now;
+    const [x, y] = toGrid(e); blobAt(x, y, 12, 22);
+    if (paused) { paint(); dirty = true; draw(); }
+  });
+  const stopDrag = () => { dragging = false; };
+  canvas.addEventListener("pointerup", stopDrag); canvas.addEventListener("pointercancel", stopDrag);
+
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("agentsOut").textContent = nAgents; $("angleOut").textContent = senseAngle + "°"; $("turnOut").textContent = turnAngle + "°";
+    $("distOut").textContent = senseDist; $("decayOut").textContent = decay.toFixed(2); $("speedOut").textContent = speedScale.toFixed(1);
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  $("agents").addEventListener("input", (e) => { nAgents = +e.target.value; sync(); });
+  $("angle").addEventListener("input", (e) => { senseAngle = +e.target.value; sync(); });
+  $("turn").addEventListener("input", (e) => { turnAngle = +e.target.value; sync(); });
+  $("dist").addEventListener("input", (e) => { senseDist = +e.target.value; sync(); });
+  $("decay").addEventListener("input", (e) => { decay = +e.target.value / 100; sync(); });
+  $("speed").addEventListener("input", (e) => { speedScale = +e.target.value / 10; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", () => { reset(); paint(); dirty = true; draw(); if (paused) draw(); });
+  $("blob").addEventListener("click", () => {
+    for (let k = 0; k < 3; k++) blobAt(GW * (0.25 + 0.25 * k), GH * (0.35 + 0.15 * (k % 2)), 15, 30);
+    if (paused) { paint(); dirty = true; draw(); }
+  });
+  $("palette").addEventListener("click", () => { paletteIdx = (paletteIdx + 1) % PALETTES.length; paint(); dirty = true; draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") { reset(); paint(); dirty = true; draw(); }
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  reset(); resize(); sync();
+  // 静止画面：先同步演化一段，让减少动态偏好用户和缩略图也能看到成形的网络
+  if (paused || SHOT) {
+    const n = SHOT ? 340 : 60;
+    for (let k = 0; k < n; k++) step(1 / 60);
+    paint(); dirty = true; draw();
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

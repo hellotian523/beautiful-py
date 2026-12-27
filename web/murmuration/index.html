@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>暮色椋鸟群 · Boids Flocking</title>
+<style>
+  :root { --line:rgba(253,224,171,.26); --txt:#fff4dc; --muted:#d9b98f; --accent:#fbbf24; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #0a0d1c; color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); letter-spacing: .03em; text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(820px, calc(100vw - 20px));
+    background: rgba(16,14,30,.78); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 38px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 50px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(80,52,20,.65); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #2a1602; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="暮色天空中的椋鸟群：按住或拖动屏幕可引导鸟群飞行方向"></canvas>
+<header class="hud">
+  <h1>暮色椋鸟群</h1>
+  <p>Boids 群集算法 · 按住 / 拖动屏幕吸引鸟群 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>鸟群数量</span><input id="count" type="range" min="80" max="900" step="10" value="420" /><output id="countOut">420</output></label>
+    <label class="ctl"><span>视野半径</span><input id="viewR" type="range" min="20" max="110" step="1" value="56" /><output id="viewOut">56</output></label>
+    <label class="ctl"><span>对齐</span><input id="align" type="range" min="0" max="3" step="0.1" value="1.3" /><output id="alignOut">1.3</output></label>
+    <label class="ctl"><span>分离</span><input id="sep" type="range" min="0.4" max="4" step="0.1" value="1.9" /><output id="sepOut">1.9</output></label>
+    <label class="ctl"><span>飞行速度</span><input id="spd" type="range" min="0.5" max="2.4" step="0.05" value="1.1" /><output id="spdOut">1.1</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="scatter">惊散</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并让鸟群先飞一段时间
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const MAX_BOIDS = 900;                    // 上限：数量滑杆再高也不会超过
+  const X = new Float32Array(MAX_BOIDS), Y = new Float32Array(MAX_BOIDS);
+  const VX = new Float32Array(MAX_BOIDS), VY = new Float32Array(MAX_BOIDS);
+  let N = 420, perception = 56, alignW = 1.3, sepW = 1.9, speedScale = 1.1;
+  let W = 1360, H = 800, paused = reduceMotion, userPaused = false, time = 0, fps = 60;
+
+  // 背景：预渲染到离屏画布（暮色渐变 + 落日 + 远山剪影）
+  const bg = document.createElement("canvas");
+  function paintBg() {
+    bg.width = W; bg.height = H;
+    const b = bg.getContext("2d");
+    const sky = b.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#0b1030"); sky.addColorStop(0.42, "#3a2350"); sky.addColorStop(0.68, "#9a3f4c"); sky.addColorStop(0.86, "#e9834f"); sky.addColorStop(1, "#ffc777");
+    b.fillStyle = sky; b.fillRect(0, 0, W, H);
+    // 星星
+    for (let i = 0; i < 140; i++) {
+      const sx = (Math.sin(i * 127.1) * 43758.5 % 1 + 1) % 1 * W, sy = ((Math.sin(i * 311.7) * 12543.2 % 1 + 1) % 1) * H * 0.45;
+      b.fillStyle = `rgba(255,240,220,${0.15 + (i % 5) * 0.09})`; b.fillRect(sx, sy, 1.4, 1.4);
+    }
+    // 落日
+    const sunX = W * 0.7, sunY = H * 0.74, sunR = Math.min(W, H) * 0.085;
+    const glow = b.createRadialGradient(sunX, sunY, sunR * 0.2, sunX, sunY, sunR * 5);
+    glow.addColorStop(0, "rgba(255,214,140,.75)"); glow.addColorStop(1, "rgba(255,160,90,0)");
+    b.fillStyle = glow; b.fillRect(0, 0, W, H);
+    b.fillStyle = "#ffe2ad"; b.beginPath(); b.arc(sunX, sunY, sunR, 0, Math.PI * 2); b.fill();
+    // 远山两层
+    const hill = (base, amp, col, seed) => {
+      b.beginPath(); b.moveTo(0, H);
+      for (let x = 0; x <= W; x += 12) {
+        const u = x / W;
+        const y = base - amp * (0.5 + 0.3 * Math.sin(u * 5.1 + seed) + 0.2 * Math.sin(u * 13.7 + seed * 2.3) + 0.12 * Math.sin(u * 29 + seed));
+        b.lineTo(x, y);
+      }
+      b.lineTo(W, H); b.closePath(); b.fillStyle = col; b.fill();
+    };
+    hill(H * 0.86, H * 0.07, "#2a1838", 1.3);
+    hill(H * 0.93, H * 0.05, "#140c20", 4.1);
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    paintBg(); draw();
+  }
+
+  function spawn(i) {
+    const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 0.8;
+    X[i] = W * (0.25 + Math.random() * 0.5); Y[i] = H * (0.2 + Math.random() * 0.45);
+    VX[i] = Math.cos(a) * sp; VY[i] = Math.sin(a) * sp;
+  }
+  function reset() { for (let i = 0; i < MAX_BOIDS; i++) spawn(i); time = 0; }
+
+  // 指针：按下拖动时产生一个移动的吸引点
+  const pointer = { x: 0, y: 0, active: false };
+  function toCanvas(e) {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height)];
+  }
+  canvas.addEventListener("pointerdown", (e) => { pointer.active = true; [pointer.x, pointer.y] = toCanvas(e); canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", (e) => { if (!pointer.active) return; [pointer.x, pointer.y] = toCanvas(e); });
+  const release = () => { pointer.active = false; };
+  canvas.addEventListener("pointerup", release); canvas.addEventListener("pointercancel", release);
+
+  // 空间哈希网格（视野半径 ≤110，格子数最多约 12×8，邻居查询只扫 3×3 格）
+  let cols = 1, rows = 1, cell = 56;
+  let heads = new Int32Array(1), next = new Int32Array(MAX_BOIDS);
+  function rebuildGrid() {
+    cell = Math.max(18, perception);
+    cols = Math.max(1, Math.ceil(W / cell)); rows = Math.max(1, Math.ceil(H / cell));
+    if (heads.length !== cols * rows) heads = new Int32Array(cols * rows);
+    heads.fill(-1);
+    for (let i = 0; i < N; i++) {
+      const cx = Math.min(cols - 1, Math.max(0, (X[i] / cell) | 0)), cy = Math.min(rows - 1, Math.max(0, (Y[i] / cell) | 0));
+      const c = cy * cols + cx; next[i] = heads[c]; heads[c] = i;
+    }
+  }
+
+  const baseSpeed = () => Math.min(W, H) * 0.16 * speedScale;
+
+  function step(dt) {
+    rebuildGrid();
+    const r = perception, r2 = r * r, sepR = r * 0.55, sepR2 = sepR * sepR;
+    const maxSpeed = baseSpeed(), minSpeed = maxSpeed * 0.45;
+    for (let i = 0; i < N; i++) {
+      let ax = 0, ay = 0, cx = 0, cy = 0, vx = 0, vy = 0, n = 0, sx = 0, sy = 0, sn = 0;
+      const gx = Math.min(cols - 1, Math.max(0, (X[i] / cell) | 0)), gy = Math.min(rows - 1, Math.max(0, (Y[i] / cell) | 0));
+      for (let oy = -1; oy <= 1; oy++) {
+        const yy = gy + oy; if (yy < 0 || yy >= rows) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          const xx = gx + ox; if (xx < 0 || xx >= cols) continue;
+          for (let j = heads[yy * cols + xx]; j !== -1; j = next[j]) {
+            if (j === i) continue;
+            const dx = X[j] - X[i], dy = Y[j] - Y[i], d2 = dx * dx + dy * dy;
+            if (d2 > r2 || d2 === 0) continue;
+            cx += X[j]; cy += Y[j]; vx += VX[j]; vy += VY[j]; n++;
+            if (d2 < sepR2) { const inv = 1 / d2; sx -= dx * inv; sy -= dy * inv; sn++; }
+          }
+        }
+      }
+      if (n) {
+        // 聚合（飞向邻居中心） + 对齐（匹配邻居平均速度） + 分离（远离过近的邻居）
+        ax += (cx / n - X[i]) * 0.9 + (vx / n - VX[i]) * alignW * 1.1;
+        ay += (cy / n - Y[i]) * 0.9 + (vy / n - VY[i]) * alignW * 1.1;
+      }
+      if (sn) { const k = sepW * sepR * 2.2 / sn; ax += sx * k; ay += sy * k; }
+      if (pointer.active) {
+        const dx = pointer.x - X[i], dy = pointer.y - Y[i], d = Math.hypot(dx, dy) || 1;
+        const pull = Math.min(1, 220 / d) * r * 1.6;
+        ax += dx / d * pull; ay += dy / d * pull;
+      }
+      VX[i] += ax * dt * 3.2; VY[i] += ay * dt * 3.2;
+      // 限速
+      const sp = Math.hypot(VX[i], VY[i]);
+      if (sp > maxSpeed) { VX[i] *= maxSpeed / sp; VY[i] *= maxSpeed / sp; }
+      else if (sp < minSpeed && sp > 0) { VX[i] *= minSpeed / sp; VY[i] *= minSpeed / sp; }
+      X[i] += VX[i] * dt; Y[i] += VY[i] * dt;
+      // 环绕边界
+      if (X[i] < -30) X[i] += W + 60; else if (X[i] > W + 30) X[i] -= W + 60;
+      if (Y[i] < -30) Y[i] += H + 60; else if (Y[i] > H + 30) Y[i] -= H + 60;
+    }
+    time += dt;
+  }
+
+  function draw() {
+    ctx.drawImage(bg, 0, 0);
+    if (pointer.active) {
+      const g = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 90);
+      g.addColorStop(0, "rgba(255,214,140,.22)"); g.addColorStop(1, "rgba(255,214,140,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 90, 0, Math.PI * 2); ctx.fill();
+    }
+    const len = Math.min(W, H) * 0.011;
+    // 远层：半透明柔光；近层：清晰的鸟影
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const sp = Math.hypot(VX[i], VY[i]) || 1;
+        const tx = X[i] - VX[i] / sp * len, ty = Y[i] - VY[i] / sp * len;
+        const nx = -VY[i] / sp * len * 0.42, ny = VX[i] / sp * len * 0.42;
+        ctx.moveTo(X[i], Y[i]); ctx.lineTo(tx + nx, ty + ny); ctx.lineTo(tx - nx, ty - ny); ctx.closePath();
+      }
+      if (pass === 0) { ctx.fillStyle = "rgba(255,220,170,.16)"; ctx.fill(); }
+      else { ctx.fillStyle = "rgba(24,14,38,.9)"; ctx.fill(); }
+    }
+  }
+
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (dt > 0) fps += ((1 / dt) - fps) * 0.05;
+    if (!paused) { step(dt); draw(); }
+    document.getElementById("stat").textContent = `${N} 只 · ${Math.round(fps)} FPS`;
+    requestAnimationFrame(loop);
+  }
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const countEl = $("count"), viewEl = $("viewR"), alignEl = $("align"), sepEl = $("sep"), spdEl = $("spd");
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("countOut").textContent = N; $("viewOut").textContent = perception;
+    $("alignOut").textContent = alignW.toFixed(1); $("sepOut").textContent = sepW.toFixed(1); $("spdOut").textContent = speedScale.toFixed(2);
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  countEl.addEventListener("input", () => { const v = +countEl.value; if (v > N) for (let i = N; i < v; i++) spawn(i); N = v; sync(); });
+  viewEl.addEventListener("input", () => { perception = +viewEl.value; sync(); });
+  alignEl.addEventListener("input", () => { alignW = +alignEl.value; sync(); });
+  sepEl.addEventListener("input", () => { sepW = +sepEl.value; sync(); });
+  spdEl.addEventListener("input", () => { speedScale = +spdEl.value; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", () => { reset(); draw(); });
+  $("scatter").addEventListener("click", () => {
+    for (let i = 0; i < N; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 2;
+      VX[i] += Math.cos(a) * sp; VY[i] += Math.sin(a) * sp;
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") $("reset").click();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  reset(); resize(); sync();
+  // 预热几步，让静止画面也有成形的群形；截图模式多飞一会儿，鸟群会聚成更漂亮的带
+  for (let k = 0; k < (SHOT ? 520 : 60); k++) step(1 / 60);
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

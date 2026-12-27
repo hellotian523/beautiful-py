@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>沙堆崩塌 · 阿贝尔沙堆模型</title>
+<style>
+  :root { --bg:#080b10; --panel:rgba(14,20,30,.84); --line:rgba(250,204,21,.24); --txt:#fffbea; --muted:#a8a48f; --accent:#facc15; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(840px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 160px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #fde047; min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 46px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(66,56,16,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #2a1f02; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="阿贝尔沙堆自组织临界模型：点击或拖动向网格投放沙粒，超过四粒的格子会向邻居崩塌，逐渐形成分形沙堆"></canvas>
+<header class="hud">
+  <h1>沙堆崩塌</h1>
+  <p>阿贝尔沙堆模型（自组织临界）· 点击 / 拖动投放沙粒 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>每次投放</span><input id="drop" type="range" min="1" max="80" step="1" value="12" /><output id="dropOut">12</output></label>
+    <label class="ctl"><span>投放半径</span><input id="radius" type="range" min="0" max="25" step="1" value="0" /><output id="radiusOut">0</output></label>
+    <label class="ctl"><span>崩塌速度</span><input id="speed" type="range" min="1" max="24" step="1" value="6" /><output id="speedOut">6</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="pile">中心堆沙</button>
+    <button type="button" id="sym" aria-pressed="true">四重对称</button>
+    <button type="button" id="palette" aria-pressed="false">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并先把沙堆完全稳定下来
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  // 网格与粒子上限：161 × 121 ≈ 1.95 万格，每格最多 65535 粒（Uint16）
+  const GW = 161, GH = 121, N = GW * GH;
+  const h = new Uint16Array(N);
+  let drop = 12, radius = 0, speed = 6, paletteIdx = 0, symmetric = true;
+  let paused = reduceMotion, userPaused = false;
+  let targetX = (GW >> 1), targetY = (GH >> 1), W = 1280, H = 760;
+  let total = 0, topples = 0, queue = [], dirty = true, dragging = false;
+  const MAX_QUEUE = 4096;
+
+  const PALETTES = [
+    ["#080b10", "#1e3a8a", "#0ea5e9", "#facc15"],      // 深夜蓝金
+    ["#0b0705", "#7c2d12", "#f97316", "#fde68a"],      // 熔岩琥珀
+    ["#060d0a", "#065f46", "#10b981", "#d9f99d"],      // 翡翠
+    ["#0a0612", "#4c1d95", "#c084fc", "#fdf4ff"],      // 紫晶
+    ["#0a0a0a", "#3f3f46", "#d4d4d8", "#fafafa"]       // 银灰水墨
+  ];
+  const RGB = PALETTES.map(p => p.map(hex => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]));
+
+  const off = document.createElement("canvas"); off.width = GW; off.height = GH;
+  const octx = off.getContext("2d");
+  const img = octx.createImageData(GW, GH);
+  const pix = img.data;
+
+  function colorOf(v) {
+    const p = RGB[paletteIdx];
+    if (v === 0) return p[0];
+    if (v === 1) return p[1];
+    if (v === 2) return p[2];
+    if (v === 3) return p[3];
+    return [255, 255, 255];
+  }
+  function paintCell(x, y) {
+    const c = colorOf(h[y * GW + x]), p = (y * GW + x) * 4;
+    pix[p] = c[0]; pix[p + 1] = c[1]; pix[p + 2] = c[2]; pix[p + 3] = 255;
+  }
+  function repaintAll() {
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) paintCell(x, y);
+    dirty = true;
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, hh = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2600000 / Math.max(1, w * hh)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(hh * k));
+    canvas.width = W; canvas.height = H;
+    dirty = true; draw();
+  }
+  function layout() {
+    if (SHOT) {
+      // 截图模式：放大中央 52 格窗口，让沙堆细节铺满画面
+      const win = 52, s = Math.min((W - 32) / win, (H - 32) / win);
+      return { s, ox: Math.round(W / 2 - (GW / 2) * s), oy: Math.round((H - GH * s) / 2) };
+    }
+    const top = 74, bottom = (document.querySelector(".panel")?.offsetHeight || 120) + 20;
+    const availH = Math.max(100, H - top - bottom), availW = W - 24;
+    const s = Math.min(availW / GW, availH / GH);
+    return { s, ox: Math.round((W - GW * s) / 2), oy: Math.round(top + (availH - GH * s) / 2) };
+  }
+  function draw() {
+    if (!dirty) return;
+    dirty = false;
+    octx.putImageData(img, 0, 0);
+    ctx.fillStyle = "#080b10"; ctx.fillRect(0, 0, W, H);
+    const { s, ox, oy } = layout();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, ox, oy, GW * s, GH * s);
+    if (SHOT) return;                       // 截图模式不画投放指示环
+    // 投放指示环
+    ctx.strokeStyle = "rgba(253,224,71,.55)"; ctx.lineWidth = 1.2;
+    const cx = ox + (targetX + 0.5) * s, cy = oy + (targetY + 0.5) * s, rr = Math.max(5, (radius + 0.9) * s);
+    ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // 向 (x, y) 投放 n 粒；开启对称时同时投到关于网格中心镜像的 4 个位置
+  function addAt(x, y, n) {
+    const pts = symmetric ? [[x, y], [GW - 1 - x, y], [x, GH - 1 - y], [GW - 1 - x, GH - 1 - y]] : [[x, y]];
+    const seen = new Set();
+    for (const [ax, ay] of pts) {
+      const key = ay * GW + ax;
+      if (seen.has(key)) continue; seen.add(key);
+      const before = h[key];
+      const nv = Math.min(65535, before + n);
+      h[key] = nv; total += nv - before;
+      paintCell(ax, ay);
+      if (nv >= 4 && !inQueue[key] && queue.length < MAX_QUEUE) { queue.push(key); inQueue[key] = 1; }
+    }
+  }
+  const inQueue = new Uint8Array(N);
+
+  // 崩塌：用队列只处理 ≥4 的格子，比全盘扫描快得多；sweep 上限控制每帧工作量
+  function stabilize(maxSweeps) {
+    let sweeps = 0;
+    while (queue.length && sweeps < maxSweeps) {
+      const batch = Math.min(queue.length, 1500);
+      for (let b = 0; b < batch; b++) {
+        const id = queue.shift(); inQueue[id] = 0;
+        const v = h[id];
+        if (v < 4) continue;
+        const q = v >> 2;                   // 一次把能崩塌的 4 的倍数全部崩掉
+        h[id] = v - q * 4; topples += q;
+        paintCell(id % GW, (id / GW) | 0);
+        const x = id % GW, y = (id / GW) | 0;
+        const nbrs = [];
+        if (y > 0) nbrs.push(id - GW);
+        if (y < GH - 1) nbrs.push(id + GW);
+        if (x > 0) nbrs.push(id - 1);
+        if (x < GW - 1) nbrs.push(id + 1);
+        for (const nb of nbrs) {
+          const nv = h[nb] + q;
+          h[nb] = Math.min(65535, nv);
+          paintCell(nb % GW, (nb / GW) | 0);
+          if (h[nb] >= 4 && !inQueue[nb] && queue.length < MAX_QUEUE) { queue.push(nb); inQueue[nb] = 1; }
+        }
+      }
+      sweeps++;
+    }
+  }
+
+  function scatter(x, y, n) {
+    if (radius <= 0) { addAt(x, y, n); return; }
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * radius;
+      const sx = Math.max(0, Math.min(GW - 1, Math.round(x + Math.cos(a) * r)));
+      const sy = Math.max(0, Math.min(GH - 1, Math.round(y + Math.sin(a) * r)));
+      addAt(sx, sy, 1);
+    }
+  }
+
+  function reset() {
+    h.fill(0); inQueue.fill(0); queue.length = 0; total = 0; topples = 0;
+    targetX = GW >> 1; targetY = GH >> 1;
+    repaintAll(); draw();
+  }
+
+  let last = 0, pending = 0, statTick = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      // 按住时持续投放
+      if (dragging) { pending += drop * dt * 12; if (pending >= 1) { const n = Math.floor(pending); pending -= n; scatter(targetX, targetY, Math.min(n, 60)); } }
+      if (queue.length) stabilize(speed);
+      dirty = true;
+    }
+    draw();
+    if (now - statTick > 150) {
+      statTick = now;
+      document.getElementById("stat").textContent = `沙粒 ${total.toLocaleString()} · 崩塌 ${topples.toLocaleString()} 次 · 待处理 ${queue.length}`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：点击 / 拖动投放
+  function place(e) {
+    const r = canvas.getBoundingClientRect();
+    const { s, ox, oy } = layout();
+    const cx = ((e.clientX - r.left) * (W / r.width) - ox) / s, cy = ((e.clientY - r.top) * (H / r.height) - oy) / s;
+    if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return false;
+    targetX = cx | 0; targetY = cy | 0; dirty = true;
+    return true;
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true; canvas.setPointerCapture(e.pointerId);
+    if (place(e)) { scatter(targetX, targetY, drop); pending = 0; if (paused) draw(); }
+  });
+  canvas.addEventListener("pointermove", (e) => { if (dragging && place(e) && paused) draw(); });
+  const stop = () => { dragging = false; pending = 0; };
+  canvas.addEventListener("pointerup", stop); canvas.addEventListener("pointercancel", stop);
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("dropOut").textContent = drop; $("radiusOut").textContent = radius; $("speedOut").textContent = speed;
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  $("drop").addEventListener("input", (e) => { drop = +e.target.value; sync(); });
+  $("radius").addEventListener("input", (e) => { radius = +e.target.value; sync(); dirty = true; });
+  $("speed").addEventListener("input", (e) => { speed = +e.target.value; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", reset);
+  $("pile").addEventListener("click", () => {
+    targetX = GW >> 1; targetY = GH >> 1; scatter(targetX, targetY, 600);
+    if (paused) { for (let i = 0; i < 2000 && queue.length; i++) stabilize(40); repaintAll(); draw(); }
+  });
+  $("sym").addEventListener("click", (e) => { symmetric = !symmetric; e.currentTarget.setAttribute("aria-pressed", String(symmetric)); });
+  $("palette").addEventListener("click", () => { paletteIdx = (paletteIdx + 1) % PALETTES.length; repaintAll(); draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") reset();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  repaintAll(); resize(); sync();
+  // 静止初始画面：在中心先堆一小堆沙，并稳定下来（截图模式多堆一些、多稳定几轮）
+  scatter(GW >> 1, GH >> 1, SHOT ? 1400 : 900);
+  for (let i = 0, lim = SHOT ? 4000 : 60; i < lim && queue.length; i++) stabilize(40);
+  repaintAll(); dirty = true; draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

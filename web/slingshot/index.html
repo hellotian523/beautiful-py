@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>引力弹弓 · Gravity Slingshot</title>
+<style>
+  :root { --bg:#04050d; --panel:rgba(14,16,38,.84); --line:rgba(129,140,248,.28); --txt:#eef0ff; --muted:#9aa3c7; --accent:#818cf8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(860px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 150px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #c7d2fe; min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(40,44,104,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #0b0f2e; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="引力弹弓轨道模拟：航天器在各天体引力下沿弯曲轨道飞行并留下彩色轨迹；按住并拖动可设定航天器位置与发射速度"></canvas>
+<header class="hud">
+  <h1>引力弹弓</h1>
+  <p>N 体引力 + 速度 Verlet 积分 · 按住拖动设定航天器位置与初速度 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row" role="group" aria-label="场景">
+    <button type="button" data-mode="0" aria-pressed="true">花瓣进动</button>
+    <button type="button" data-mode="1" aria-pressed="false">引力弹弓</button>
+    <button type="button" data-mode="2" aria-pressed="false">双星穿越</button>
+    <button type="button" data-mode="3" aria-pressed="false">八字三体</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>时间流速</span><input id="time" type="range" min="2" max="30" step="1" value="10" /><output id="timeOut">1.0×</output></label>
+    <label class="ctl"><span>恒星质量</span><input id="gm" type="range" min="60" max="140" step="2" value="100" /><output id="gmOut">1.00</output></label>
+    <label class="ctl"><span>行星质量</span><input id="pm" type="range" min="0" max="12" step="1" value="5" /><output id="pmOut">0.05</output></label>
+    <label class="ctl"><span>进动强度</span><input id="pre" type="range" min="0" max="60" step="1" value="22" /><output id="preOut">0.22</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="cleartrail" aria-pressed="false">清除轨迹</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并同步积分出一整段轨道
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const MAXT = 4200, SOFT = 0.0009;
+  let W = 1280, H = 760;
+  let mode = 0, timeScale = 1.0, gm = 1.0, planetM = 0.05, precess = 0.22;
+  let paused = reduceMotion, userPaused = false;
+  let parts = [];                    // 天体与航天器：{x,y,vx,vy,m,ax,ay,kind,trail,acc}
+  let simT = 0, dirty = true;
+
+  const COLORS = {
+    sun: ["#fff7cc", "#fb923c", "#f59e0b"],
+    planet: ["#e0f2fe", "#38bdf8", "#0369a1"],
+    ship: ["#ffffff", "#a5b4fc", "#6366f1"],
+    starA: ["#fff1f2", "#fb7185", "#be123c"],
+    starB: ["#ecfeff", "#22d3ee", "#0e7490"],
+    starC: ["#fefce8", "#facc15", "#a16207"]
+  };
+
+  function newTrail() { return { x: new Float32Array(MAXT), y: new Float32Array(MAXT), head: 0, count: 0, len: 1500 }; }
+  function pushTrail(tr, x, y) {
+    tr.x[tr.head] = x; tr.y[tr.head] = y; tr.head = (tr.head + 1) % MAXT;
+    if (tr.count < MAXT) tr.count++;
+  }
+  function clearTrails() { for (const p of parts) if (p.trail) { p.trail.head = 0; p.trail.count = 0; } }
+
+  // 建立场景
+  function setup() {
+    parts = [];
+    const mk = (x, y, vx, vy, m, kind, trail) => ({ x, y, vx, vy, m, ax: 0, ay: 0, kind, trail: trail ? newTrail() : null, acc: 0 });
+    const circ = (r) => Math.sqrt(gm / r);
+    if (mode === 0) {
+      parts.push(mk(0, 0, 0, 0, gm, "sun", false));
+      const s = mk(1, 0, 0, 0.78 * Math.sqrt(gm), 0, "ship", true);
+      s.trail.keep = 0.008;
+      parts.push(s);
+    } else if (mode === 1) {
+      parts.push(mk(0, 0, 0, 0, gm, "sun", false));
+      parts.push(mk(1, 0, 0, circ(1), planetM * gm, "planet", false));
+      // 航天器从行星旁出发，沿偏心率较大的椭圆下落：与行星交会时被其引力甩弯
+      const s = mk(1.25, 0, -0.02, 0.62 * Math.sqrt(gm), 0, "ship", true);
+      s.trail.keep = 0.008;
+      parts.push(s);
+    } else if (mode === 2) {
+      // 等质量双星：间距 1，各自绕质心做圆周运动
+      const v = 0.5 * Math.sqrt(gm);
+      parts.push(mk(-0.5, 0, 0, v, 0.5 * gm, "starA", false));
+      parts.push(mk(0.5, 0, 0, -v, 0.5 * gm, "starB", false));
+      const s = mk(0.05, 1.75, -0.38, 0.02, 0, "ship", true);
+      s.trail.keep = 0.008;
+      parts.push(s);
+    } else {
+      // 经典八字三体编舞（Chenciner–Montgomery）：G = 1，三个等质量天体
+      const sq = Math.sqrt(gm);
+      const x1 = -0.97000436, y1 = 0.24308753, v3x = -0.93240737, v3y = -0.86473146;
+      const a = mk(x1, y1, -v3x / 2 * sq, -v3y / 2 * sq, gm, "starA", true);
+      const b = mk(-x1, -y1, -v3x / 2 * sq, -v3y / 2 * sq, gm, "starB", true);
+      const c = mk(0, 0, v3x * sq, v3y * sq, gm, "starC", true);
+      for (const p of [a, b, c]) { p.trail.len = 2600; p.trail.keep = 0.003; p.trail.head = 0; p.trail.count = 0; }
+      parts = [a, b, c];
+    }
+    simT = 0; dirty = true;
+  }
+
+  // 加速度：所有有质量天体两两吸引；航天器（m = 0）只受力不施力
+  function accel() {
+    const n = parts.length;
+    for (let i = 0; i < n; i++) { parts[i].ax = 0; parts[i].ay = 0; }
+    for (let i = 0; i < n; i++) {
+      const a = parts[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = parts[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const r2 = dx * dx + dy * dy + SOFT;
+        const inv = 1 / (r2 * Math.sqrt(r2));
+        a.ax += dx * b.m * inv; a.ay += dy * b.m * inv;
+        b.ax -= dx * a.m * inv; b.ay -= dy * a.m * inv;
+      }
+    }
+    // 花瓣进动（场景 0）：等效势 -GM/r - k/(2r²)，给近日点附加进动（只作用于无质量航天器）
+    if (mode === 0) {
+      for (const p of parts) {
+        if (p.m !== 0) continue;
+        const r2 = p.x * p.x + p.y * p.y + 1e-6;
+        const k = precess * gm / (r2 * r2);
+        p.ax -= p.x * k; p.ay -= p.y * k;
+      }
+    }
+  }
+
+  // 速度 Verlet 一步（h 为模拟时间步长）
+  function integrate(h) {
+    accel();
+    const n = parts.length;
+    for (let i = 0; i < n; i++) {
+      const p = parts[i];
+      p.x += p.vx * h + 0.5 * p.ax * h * h;
+      p.y += p.vy * h + 0.5 * p.ay * h * h;
+      p.vx += 0.5 * p.ax * h;
+      p.vy += 0.5 * p.ay * h;
+    }
+    accel();
+    for (let i = 0; i < n; i++) {
+      const p = parts[i];
+      p.vx += 0.5 * p.ax * h; p.vy += 0.5 * p.ay * h;
+      // 保底：飞出太远就让它悬停在边界外，避免坐标爆掉
+      if (!isFinite(p.x) || Math.abs(p.x) > 60 || Math.abs(p.y) > 60) { p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; }
+      if (p.trail) {
+        p.acc += h;
+        if (p.acc >= p.trail.keep) { p.acc = 0; pushTrail(p.trail, p.x, p.y); }
+      }
+    }
+    simT += h;
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    dirty = true; draw();
+  }
+
+  // 视图变换：复用一个对象，避免每帧分配
+  const VIEW = { s: 200, cx: 0, cy: 0 };
+  function view() {
+    const top = SHOT ? 16 : 78, bottom = SHOT ? 16 : (document.querySelector(".panel")?.offsetHeight || 130) + 22;
+    const availH = Math.max(120, H - top - bottom), availW = W - 24;
+    const ext = mode === 3 ? 1.3 : 1.95;
+    VIEW.s = Math.min(availW, availH) / (2 * ext);
+    VIEW.cx = W / 2; VIEW.cy = top + availH / 2;
+    return VIEW;
+  }
+
+  // 背景星点（固定种子，画面稳定）
+  function drawStars(cx, cy, s) {
+    ctx.fillStyle = "rgba(200,210,255,.5)";
+    for (let i = 0; i < 90; i++) {
+      const a = Math.sin(i * 127.1) * 43758.5, b = Math.sin(i * 311.7) * 12543.2;
+      const fx = (a - Math.floor(a)) * W, fy = (b - Math.floor(b)) * H;
+      const r = 0.5 + ((i % 3) * 0.35);
+      ctx.globalAlpha = 0.25 + (i % 5) * 0.12;
+      ctx.fillRect(fx, fy, r, r);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTrail(p, s, cx, cy) {
+    const tr = p.trail;
+    if (!tr || tr.count < 2) return;
+    const col = COLORS[p.kind] || COLORS.ship;
+    const total = tr.count, chunk = 40;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let a = 0; a < total - 1; a += chunk) {
+      const e = Math.min(total - 1, a + chunk);
+      ctx.beginPath();
+      for (let j = a; j <= e; j++) {
+        const idx = (tr.head - total + j + MAXT * 2) % MAXT;
+        const x = cx + tr.x[idx] * s, y = cy - tr.y[idx] * s;
+        if (j === a) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      const age = (a + chunk / 2) / total;                 // 0 最旧 → 1 最新
+      ctx.strokeStyle = col[1];
+      ctx.globalAlpha = 0.06 + age * 0.8;
+      ctx.lineWidth = (mode === 3 ? 1.0 : 0.8) + age * (mode === 3 ? 2.0 : 2.4);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBody(p, s, cx, cy) {
+    const col = COLORS[p.kind] || COLORS.ship;
+    const x = cx + p.x * s, y = cy - p.y * s;
+    let r;
+    if (p.kind === "sun") r = Math.max(10, 0.075 * s);
+    else if (p.kind === "planet") r = Math.max(4, 0.026 * s * Math.sqrt(Math.max(0.1, planetM / 0.05)));
+    else if (p.kind === "ship") r = Math.max(2.6, 0.012 * s);
+    else r = Math.max(5, 0.03 * s);
+    const glow = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 3.6);
+    glow.addColorStop(0, col[1]); glow.addColorStop(0.35, col[2]); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = p.kind === "ship" ? 0.55 : 0.75;
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    const core = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    core.addColorStop(0, col[0]); core.addColorStop(0.6, col[1]); core.addColorStop(1, col[2]);
+    ctx.fillStyle = core; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    return [x, y, r];
+  }
+
+  function draw() {
+    if (!dirty) return;
+    dirty = false;
+    const { s, cx, cy } = view();
+    const bg = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, "#12142e"); bg.addColorStop(0.6, "#080a1c"); bg.addColorStop(1, "#03040b");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    drawStars(cx, cy, s);
+    // 引力参考圆
+    ctx.strokeStyle = "rgba(129,140,248,.12)"; ctx.lineWidth = 1;
+    for (const rr of [0.5, 1, 1.5]) { ctx.beginPath(); ctx.arc(cx, cy, rr * s, 0, Math.PI * 2); ctx.stroke(); }
+    for (const p of parts) drawTrail(p, s, cx, cy);
+    // 先画小天体，再画恒星，最后画航天器
+    const order = { starA: 0, starB: 0, starC: 0, planet: 1, sun: 2, ship: 3 };
+    const sorted = parts.slice().sort((a, b) => (order[a.kind] ?? 0) - (order[b.kind] ?? 0));
+    const pos = {};
+    for (const p of sorted) pos[p.kind] = drawBody(p, s, cx, cy);
+    if (pos.ship) {
+      const [x, y] = pos.ship;
+      ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 拖拽发射时的速度指示箭头
+    if (drag && drag.active) {
+      const x0 = cx + drag.wx * s, y0 = cy - drag.wy * s;
+      const vx = (drag.ex - drag.sx) * W / canvas.getBoundingClientRect().width * 0.0032, vy = -(drag.ey - drag.sy) * H / canvas.getBoundingClientRect().height * 0.0032;
+      const x1 = x0 + vx * s, y1 = y0 - vy * s;
+      ctx.strokeStyle = "rgba(165,180,252,.9)"; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(224,231,255,.95)"; ctx.beginPath(); ctx.arc(x0, y0, 5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  let last = 0, statTick = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      // 每帧模拟时间 = dt × 流速；细分成若干小步保证精度（八字三体需要更小的步长）
+      const hMax = mode === 3 ? 0.0008 : 0.0035;
+      const total = Math.min(0.09, dt * timeScale * (mode === 3 ? 0.55 : 0.9));
+      let n = Math.max(1, Math.ceil(total / hMax)); if (n > 200) n = 200;
+      const h = total / n;
+      for (let i = 0; i < n; i++) integrate(h);
+      dirty = true; draw();
+    }
+    if (now - statTick > 160) {
+      statTick = now;
+      const ship = parts.find(p => p.kind === "ship");
+      let e = "—";
+      if (ship) {
+        let U = 0;
+        for (const p of parts) if (p.m > 0) U -= p.m / Math.sqrt((p.x - ship.x) ** 2 + (p.y - ship.y) ** 2 + SOFT);
+        e = (0.5 * (ship.vx * ship.vx + ship.vy * ship.vy) + U).toFixed(3);
+      }
+      document.getElementById("stat").textContent = `t = ${simT.toFixed(2)} · 航天器能量 ${e} · 天体 ${parts.filter(p => p.m > 0).length} 个`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：按住拖动 → 设定航天器位置（起点）与初速度（拖拽方向 × 系数）
+  const drag = { active: false, sx: 0, sy: 0, ex: 0, ey: 0, wx: 0, wy: 0 };
+  function toWorld(e) {
+    const r = canvas.getBoundingClientRect(), { s, cx, cy } = view();
+    return [((e.clientX - r.left) * (W / r.width) - cx) / s, -((e.clientY - r.top) * (H / r.height) - cy) / s];
+  }
+  function shipOf() { return parts.find(p => p.kind === "ship"); }
+  canvas.addEventListener("pointerdown", (e) => {
+    const ship = shipOf(); if (!ship) return;           // 八字三体没有航天器
+    const [wx, wy] = toWorld(e);
+    drag.active = true; drag.sx = e.clientX; drag.sy = e.clientY; drag.ex = e.clientX; drag.ey = e.clientY; drag.wx = wx; drag.wy = wy;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag.active) return;
+    drag.ex = e.clientX; drag.ey = e.clientY; dirty = true; if (paused) draw();
+  });
+  function endDrag(launch) {
+    if (!drag.active) return; drag.active = false;
+    if (launch) {
+      const ship = shipOf();
+      const r = canvas.getBoundingClientRect();
+      const vx = (drag.ex - drag.sx) * (W / r.width) * 0.0032, vy = -(drag.ey - drag.sy) * (H / r.height) * 0.0032;
+      if (ship) {
+        ship.x = drag.wx; ship.y = drag.wy; ship.vx = vx; ship.vy = vy; ship.trail.head = 0; ship.trail.count = 0;
+        if (paused) draw();
+      }
+    }
+    dirty = true; if (paused) draw();
+  }
+  canvas.addEventListener("pointerup", () => endDrag(true));
+  canvas.addEventListener("pointercancel", () => endDrag(false));
+
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("timeOut").textContent = timeScale.toFixed(1) + "×"; $("gmOut").textContent = gm.toFixed(2);
+    $("pmOut").textContent = planetM.toFixed(2); $("preOut").textContent = precess.toFixed(2);
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  document.querySelectorAll("button[data-mode]").forEach(b => b.addEventListener("click", () => {
+    mode = +b.dataset.mode;
+    document.querySelectorAll("button[data-mode]").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.mode === mode)));
+    setup(); prepopulate(); draw();
+  }));
+  $("time").addEventListener("input", (e) => { timeScale = +e.target.value / 10; sync(); });
+  $("gm").addEventListener("input", (e) => { gm = +e.target.value / 100; sync(); setup(); prepopulate(); draw(); });
+  $("pm").addEventListener("input", (e) => { planetM = +e.target.value / 100; sync(); if (mode === 1 || mode === 2) { setup(); prepopulate(); draw(); } });
+  $("pre").addEventListener("input", (e) => { precess = +e.target.value / 100; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", () => { setup(); prepopulate(); draw(); });
+  $("cleartrail").addEventListener("click", () => { clearTrails(); draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") { setup(); prepopulate(); draw(); }
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  // 预演一段：静止初始画面（减少动态偏好）和缩略图都能看到完整轨道
+  function prepopulate() {
+    const total = mode === 3 ? 6.32 : (mode === 0 ? 10.5 : 7.5), hMax = mode === 3 ? 0.0008 : 0.0035;
+    const n = Math.ceil(total / hMax), h = total / n;
+    for (let i = 0; i < n; i++) integrate(h);
+    dirty = true;
+  }
+
+  setup(); resize(); sync();
+  if (paused || SHOT) { prepopulate(); draw(); }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>傅里叶轮绘 · Fourier Epicycles</title>
+<style>
+  :root { --bg:#06040f; --panel:rgba(18,12,38,.84); --line:rgba(196,181,253,.26); --txt:#f3efff; --muted:#a99cc9; --accent:#a78bfa; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #view:active { cursor: grabbing; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(820px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #c4b5fd; min-width: 42px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 50px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(56,38,110,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #1c0f45; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="多个旋转圆（本轮）首尾相接绘制目标图形；拖动可平移画面，轻点切换图形"></canvas>
+<header class="hud">
+  <h1>傅里叶轮绘</h1>
+  <p>离散傅里叶变换 + 本轮（Epicycles）· 拖动平移 · 轻点切换图形 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <div class="row" style="flex:0 0 auto; gap:6px" role="group" aria-label="目标图形">
+      <button type="button" data-shape="heart" aria-pressed="true">爱心</button>
+      <button type="button" data-shape="star" aria-pressed="false">五角星</button>
+      <button type="button" data-shape="lemniscate" aria-pressed="false">双纽线</button>
+      <button type="button" data-shape="rose" aria-pressed="false">三叶玫瑰</button>
+    </div>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>本轮项数</span><input id="terms" type="range" min="3" max="160" step="1" value="60" /><output id="termsOut">60</output></label>
+    <label class="ctl"><span>绘制速度</span><input id="speed" type="range" min="0.05" max="0.8" step="0.01" value="0.22" /><output id="speedOut">0.22</output></label>
+    <label class="ctl"><span>轨迹长度</span><input id="trail" type="range" min="100" max="1800" step="50" value="1100" /><output id="trailOut">1100</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="circles" aria-pressed="true">显示本轮</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并预先把整圈轨迹画好
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const N = 256;                         // 采样点数（固定上限）
+  const MAX_TRAIL = 1800;
+  let shapeName = "heart", termCount = 60, speed = 0.22, trailLen = 1100, showCircles = true;
+  let paused = reduceMotion, userPaused = false;
+  let W = 1280, H = 760;
+  let coeffs = [];                       // {re,im,freq,amp,phase} 按振幅降序
+  let tau = 0;                           // 周期进度 0..1
+  let trailX = new Float32Array(MAX_TRAIL), trailY = new Float32Array(MAX_TRAIL), trailStart = 0, trailCount = 0;
+  let centerX = 0, centerY = 0, scale = 1;
+
+  // 目标图形：返回 [0,2π) 上逆时针闭合的参数曲线（复数视为 x + i y）
+  function sample(name) {
+    const pts = [];
+    if (name === "heart") {
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const x = 16 * Math.pow(Math.sin(t), 3) / 17;
+        const y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17;
+        pts.push([x, y]);
+      }
+    } else if (name === "star") {
+      // 五角星十个顶点的折线，按弧长均匀采样
+      const V = [];
+      for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 0.42 : 1; V.push([Math.cos(a) * r, Math.sin(a) * r]); }
+      const segLen = V.map((v, i) => { const w = V[(i + 1) % 10]; return Math.hypot(w[0] - v[0], w[1] - v[1]); });
+      const total = segLen.reduce((a, b) => a + b, 0);
+      let seg = 0, acc = 0;
+      for (let i = 0; i < N; i++) {
+        const d = i / N * total;
+        while (acc + segLen[seg] < d && seg < 9) { acc += segLen[seg]; seg++; }
+        const u = (d - acc) / segLen[seg], a = V[seg], b = V[(seg + 1) % 10];
+        pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+      }
+    } else if (name === "lemniscate") {
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const s = 1 + Math.sin(t) * Math.sin(t);
+        pts.push([Math.cos(t) / s * 1.15, Math.sin(t) * Math.cos(t) / s * 1.15]);
+      }
+    } else {
+      for (let i = 0; i < N; i++) {
+        const t = i / N * Math.PI * 2;
+        const r = Math.cos(3 * t);          // 三叶玫瑰
+        pts.push([Math.cos(t) * r, Math.sin(t) * r]);
+      }
+    }
+    return pts;
+  }
+
+  function computeCoeffs() {
+    const pts = sample(shapeName);
+    const list = [];
+    for (let k = -N / 2 + 1; k <= N / 2; k++) {
+      let re = 0, im = 0;
+      for (let n = 0; n < N; n++) {
+        const ang = -2 * Math.PI * k * n / N, c = Math.cos(ang), s = Math.sin(ang);
+        re += pts[n][0] * c - pts[n][1] * s;
+        im += pts[n][0] * s + pts[n][1] * c;
+      }
+      re /= N; im /= N;
+      const amp = Math.hypot(re, im);
+      if (amp > 1e-9) list.push({ re, im, freq: k, amp, phase: Math.atan2(im, re) });
+    }
+    list.sort((a, b) => b.amp - a.amp);
+    coeffs = list;
+    tau = 0; trailStart = 0; trailCount = 0;
+    // 项数超过系数个数时无意义，滑杆上限跟随实际系数数量
+    const termsEl = document.getElementById("terms");
+    const maxTerms = Math.max(3, coeffs.length);
+    termsEl.max = maxTerms;
+    if (termCount > maxTerms) { termCount = maxTerms; termsEl.value = termCount; }
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    const panel = document.querySelector(".panel");
+    const usableTop = 70, usableBottom = (panel ? panel.offsetHeight : 100) + 24;
+    const avail = Math.max(120, H - usableTop - usableBottom);
+    centerX = W / 2; centerY = usableTop + avail / 2; scale = Math.min(W * 0.6, avail * 0.92) * 0.5;
+    draw();
+  }
+
+  function pushTrail(x, y) {
+    const idx = (trailStart + trailCount) % MAX_TRAIL;
+    if (trailCount < trailLen && trailCount < MAX_TRAIL) { trailX[idx] = x; trailY[idx] = y; trailCount++; }
+    else { trailX[trailStart] = x; trailY[trailStart] = y; trailStart = (trailStart + 1) % MAX_TRAIL; }
+  }
+
+  function draw() {
+    ctx.fillStyle = "#06040f"; ctx.fillRect(0, 0, W, H);
+    const bg = ctx.createRadialGradient(centerX, centerY, 10, centerX, centerY, Math.max(W, H) * 0.6);
+    bg.addColorStop(0, "rgba(76,29,149,.32)"); bg.addColorStop(1, "rgba(6,4,15,0)");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // 轨迹
+    if (trailCount > 1) {
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      const chunk = 40;
+      for (let s = 0; s < trailCount - 1; s += chunk) {
+        ctx.beginPath();
+        const end = Math.min(trailCount - 1, s + chunk);
+        for (let j = s; j <= end; j++) {
+          const idx = (trailStart + j) % MAX_TRAIL;
+          const x = centerX + trailX[idx], y = centerY - trailY[idx];
+          j === s ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        const f = (s + chunk / 2) / trailCount;      // 0 最旧 → 1 最新
+        ctx.strokeStyle = `hsla(${265 - f * 80}, 92%, ${58 + f * 14}%, ${0.25 + f * 0.7})`;
+        ctx.lineWidth = 1.6 + f * 1.6;
+        ctx.stroke();
+      }
+    }
+
+    // 本轮 + 连线
+    let x = centerX, y = centerY;
+    const k = Math.min(termCount, coeffs.length);
+    if (showCircles) {
+      ctx.lineWidth = 1;
+      for (let i = 0; i < k; i++) {
+        const c = coeffs[i], r = c.amp * scale;
+        const nx = x + Math.cos(c.phase + 2 * Math.PI * c.freq * tau) * r;
+        const ny = y - Math.sin(c.phase + 2 * Math.PI * c.freq * tau) * r;
+        if (r > 1.2) {
+          ctx.strokeStyle = i < 3 ? "rgba(196,181,253,.45)" : "rgba(139,92,246,.2)";
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(221,214,254,.42)";
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+        x = nx; y = ny;
+      }
+    } else {
+      for (let i = 0; i < k; i++) {
+        const c = coeffs[i], r = c.amp * scale, ang = c.phase + 2 * Math.PI * c.freq * tau;
+        x += Math.cos(ang) * r; y -= Math.sin(ang) * r;
+      }
+    }
+    // 笔尖
+    ctx.fillStyle = "#fef08a";
+    ctx.shadowColor = "#fde047"; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      // 每个采样周期 (tau 0→1) 记录 N 个轨迹点，平滑且与「项数」无关
+      const steps = Math.max(1, Math.min(40, Math.ceil(dt * speed * N * 1.5)));
+      for (let s = 0; s < steps; s++) {
+        tau += speed * dt / steps;
+        if (tau >= 1) tau -= 1;
+        // 用当前项数截断后的系数计算笔尖位置
+        let px = 0, py = 0;
+        const k = Math.min(termCount, coeffs.length);
+        for (let i = 0; i < k; i++) {
+          const c = coeffs[i], ang = c.phase + 2 * Math.PI * c.freq * tau;
+          px += Math.cos(ang) * c.amp; py += Math.sin(ang) * c.amp;
+        }
+        pushTrail(px * scale, py * scale);
+      }
+      draw();
+    }
+    document.getElementById("stat").textContent = `${shapeName === "heart" ? "爱心" : shapeName === "star" ? "五角星" : shapeName === "lemniscate" ? "双纽线" : "三叶玫瑰"} · ${k2(termCount)}/${coeffs.length} 项`;
+    requestAnimationFrame(loop);
+  }
+  const k2 = (n) => n.toLocaleString();
+
+  // 交互：拖动平移，轻点切换图形
+  let downX = 0, downY = 0, moved = false, dragging = false;
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; moved = false; downX = e.clientX; downY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const r = canvas.getBoundingClientRect(), kx = W / r.width, ky = H / r.height;
+    const dx = (e.clientX - downX) * kx, dy = (e.clientY - downY) * ky;
+    if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 6) moved = true;
+    centerX += dx; centerY += dy; downX = e.clientX; downY = e.clientY;
+    if (paused) draw();
+  });
+  const release = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved && e.type === "pointerup") nextShape();
+  };
+  canvas.addEventListener("pointerup", release); canvas.addEventListener("pointercancel", release);
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("termsOut").textContent = termCount; $("speedOut").textContent = speed.toFixed(2); $("trailOut").textContent = trailLen;
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  const shapeBtns = [...document.querySelectorAll("button[data-shape]")];
+  function setShape(name) {
+    shapeName = name;
+    shapeBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.shape === name)));
+    computeCoeffs(); sync(); draw();
+  }
+  function nextShape() {
+    const order = ["heart", "star", "lemniscate", "rose"];
+    setShape(order[(order.indexOf(shapeName) + 1) % order.length]);
+  }
+  shapeBtns.forEach(b => b.addEventListener("click", () => setShape(b.dataset.shape)));
+  $("terms").addEventListener("input", (e) => { termCount = +e.target.value; trailStart = 0; trailCount = 0; tau = 0; sync(); if (paused) draw(); });
+  $("speed").addEventListener("input", (e) => { speed = +e.target.value; sync(); });
+  $("trail").addEventListener("input", (e) => {
+    trailLen = +e.target.value;
+    if (trailCount > trailLen) { const drop = trailCount - trailLen; trailStart = (trailStart + drop) % MAX_TRAIL; trailCount = trailLen; }
+    sync(); if (paused) draw();
+  });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", () => { tau = 0; trailStart = 0; trailCount = 0; resize(); sync(); });
+  $("circles").addEventListener("click", (e) => { showCircles = !showCircles; e.currentTarget.setAttribute("aria-pressed", String(showCircles)); if (paused) draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") $("reset").click();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  computeCoeffs();
+  // 减少动态偏好（或截图模式）：先静态画出一整圈完整轨迹，用户点击「继续」后才开始动画
+  if (paused || SHOT) {
+    resize();
+    const k = Math.min(termCount, coeffs.length);
+    for (let s = 0; s < N * 2; s++) {
+      const t = (s % N) / N; let px = 0, py = 0;
+      for (let i = 0; i < k; i++) { const c = coeffs[i], ang = c.phase + 2 * Math.PI * c.freq * t; px += Math.cos(ang) * c.amp; py += Math.sin(ang) * c.amp; }
+      pushTrail(px * scale, py * scale);
+    }
+    draw();
+  } else {
+    resize();
+  }
+  sync();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

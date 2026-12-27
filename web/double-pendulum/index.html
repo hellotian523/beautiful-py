@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>双摆混沌 · Double Pendulum</title>
+<style>
+  :root { --bg:#090b12; --panel:rgba(16,18,30,.84); --line:rgba(253,186,116,.24); --txt:#fff5e8; --muted:#b7a99a; --accent:#fb923c; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #view:active { cursor: grabbing; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(860px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 160px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #fdba74; min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 46px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(92,48,20,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #2a1203; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="双摆混沌运动：拖动任意一个摆球可改变初始角度，松手后继续摆动并留下轨迹"></canvas>
+<header class="hud">
+  <h1>双摆混沌</h1>
+  <p>拉格朗日方程 + RK4 积分 · 拖动摆球改变姿态 · 轻点空白处推一把 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>重力 g</span><input id="grav" type="range" min="2" max="25" step="0.1" value="9.8" /><output id="gravOut">9.8</output></label>
+    <label class="ctl"><span>质量比 m₂/m₁</span><input id="mass" type="range" min="0.2" max="3" step="0.05" value="1" /><output id="massOut">1.00</output></label>
+    <label class="ctl"><span>长度比 L₂/L₁</span><input id="len" type="range" min="0.3" max="1.6" step="0.02" value="1" /><output id="lenOut">1.00</output></label>
+    <label class="ctl"><span>时间倍率</span><input id="time" type="range" min="0.2" max="2.5" step="0.05" value="1" /><output id="timeOut">1.00</output></label>
+    <label class="ctl"><span>轨迹长度</span><input id="trail" type="range" min="100" max="2400" step="50" value="900" /><output id="trailOut">900</output></label>
+    <label class="ctl"><span>阻尼</span><input id="damp" type="range" min="0" max="0.3" step="0.01" value="0" /><output id="dampOut">0.00</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="kick">推一把</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并先积分出一段完整轨迹
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const MAX_TRAIL = 2400;
+  const trailX = new Float32Array(MAX_TRAIL), trailY = new Float32Array(MAX_TRAIL), trailV = new Float32Array(MAX_TRAIL);
+  let trailStart = 0, trailCount = 0, trailLen = 900;
+
+  // 物理状态：角度自竖直向下起算
+  const s = { th1: 2.2, th2: 2.7, w1: 0, w2: 0 };
+  let g = 9.8, m2r = 1, l2r = 1, timeScale = 1, damping = 0;
+  let paused = reduceMotion, userPaused = false;
+  let W = 1280, H = 760, pivotX = 0, pivotY = 0, unit = 200, simT = 0, energy = 0;
+
+  // 二阶运动方程（m1 = 1, L1 = 1）
+  function accel(th1, th2, w1, w2) {
+    const m1 = 1, m2 = m2r, L1 = 1, L2 = l2r;
+    const d = th1 - th2, sd = Math.sin(d), cd = Math.cos(d);
+    const den = 2 * m1 + m2 - m2 * Math.cos(2 * d);
+    const a1 = (-g * (2 * m1 + m2) * Math.sin(th1) - m2 * g * Math.sin(th1 - 2 * th2) - 2 * sd * m2 * (w2 * w2 * L2 + w1 * w1 * L1 * cd)) / (L1 * den);
+    const a2 = (2 * sd * (w1 * w1 * L1 * (m1 + m2) + g * (m1 + m2) * Math.cos(th1) + w2 * w2 * L2 * m2 * cd)) / (L2 * den);
+    return [a1, a2];
+  }
+
+  function rk4(h) {
+    const st = s;
+    const k1 = accel(st.th1, st.th2, st.w1, st.w2);
+    const th1b = st.th1 + st.w1 * h / 2, th2b = st.th2 + st.w2 * h / 2, w1b = st.w1 + k1[0] * h / 2, w2b = st.w2 + k1[1] * h / 2;
+    const k2 = accel(th1b, th2b, w1b, w2b);
+    const th1c = st.th1 + w1b * h / 2, th2c = st.th2 + w2b * h / 2, w1c = st.w1 + k2[0] * h / 2, w2c = st.w2 + k2[1] * h / 2;
+    const k3 = accel(th1c, th2c, w1c, w2c);
+    const th1d = st.th1 + w1c * h, th2d = st.th2 + w2c * h, w1d = st.w1 + k3[0] * h, w2d = st.w2 + k3[1] * h;
+    const k4 = accel(th1d, th2d, w1d, w2d);
+    st.th1 += (st.w1 + 2 * w1b + 2 * w1c + w1d) * h / 6;
+    st.th2 += (st.w2 + 2 * w2b + 2 * w2c + w2d) * h / 6;
+    st.w1 += (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) * h / 6;
+    st.w2 += (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) * h / 6;
+    if (damping > 0) { const f = Math.exp(-damping * h); st.w1 *= f; st.w2 *= f; }
+  }
+
+  function bobPositions() {
+    const x1 = Math.sin(s.th1), y1 = Math.cos(s.th1);
+    const x2 = x1 + l2r * Math.sin(s.th2), y2 = y1 + l2r * Math.cos(s.th2);
+    return [x1, y1, x2, y2];
+  }
+  function pushTrail(x, y, v) {
+    const idx = (trailStart + trailCount) % MAX_TRAIL;
+    if (trailCount < trailLen) { trailX[idx] = x; trailY[idx] = y; trailV[idx] = v; trailCount++; }
+    else {
+      // 环形缓冲已满：新点写到“最旧点的前面一位”，再让起点后移（丢一个最旧点）
+      const w = (trailStart + trailLen) % MAX_TRAIL;
+      trailX[w] = x; trailY[w] = y; trailV[w] = v;
+      trailStart = (trailStart + 1) % MAX_TRAIL;
+    }
+  }
+  function clearTrail() { trailStart = 0; trailCount = 0; }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    const top = 84, bottom = (document.querySelector(".panel")?.offsetHeight || 120) + 26;
+    const availH = Math.max(160, H - top - bottom);
+    pivotX = W / 2; pivotY = top + Math.min(availH * 0.34, availH * 0.42);
+    unit = Math.min(W * 0.42, (H - pivotY - bottom) / (1 + l2r)) * 0.92;
+    draw();
+  }
+
+  function draw() {
+    const bg = ctx.createRadialGradient(pivotX, pivotY, 10, pivotX, pivotY, Math.max(W, H) * 0.7);
+    bg.addColorStop(0, "#1b1426"); bg.addColorStop(1, "#090b12");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 参考刻度圆弧
+    ctx.strokeStyle = "rgba(253,186,116,.10)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(pivotX, pivotY, unit * (1 + l2r), 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(pivotX, pivotY, unit, 0, Math.PI * 2); ctx.stroke();
+
+    // 轨迹：按速度映射冷暖色
+    if (trailCount > 1) {
+      const chunk = 48;
+      ctx.lineCap = "round";
+      for (let a = 0; a < trailCount - 1; a += chunk) {
+        ctx.beginPath();
+        const e = Math.min(trailCount - 1, a + chunk);
+        for (let j = a; j <= e; j++) {
+          const idx = (trailStart + j) % MAX_TRAIL;
+          const x = pivotX + trailX[idx] * unit, y = pivotY + trailY[idx] * unit;
+          j === a ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        const mid = (trailStart + a + chunk / 2) % MAX_TRAIL;
+        const v = Math.min(1, trailV[mid] / 9);
+        const age = (a + chunk / 2) / trailCount;
+        ctx.strokeStyle = `hsla(${210 - v * 190}, 95%, ${52 + v * 16}%, ${0.10 + age * 0.78})`;
+        ctx.lineWidth = 1.2 + age * 1.8;
+        ctx.stroke();
+      }
+    }
+
+    const [x1u, y1u, x2u, y2u] = bobPositions();
+    const x1 = pivotX + x1u * unit, y1 = pivotY + y1u * unit, x2 = pivotX + x2u * unit, y2 = pivotY + y2u * unit;
+    const r1 = 9 + Math.cbrt(1) * 5, r2 = 9 + Math.cbrt(m2r) * 5;
+
+    // 摆杆
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(255,237,213,.9)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    // 支点
+    ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2); ctx.fill();
+
+    // 摆球 1
+    let gr = ctx.createRadialGradient(x1 - r1 * 0.35, y1 - r1 * 0.35, 1, x1, y1, r1);
+    gr.addColorStop(0, "#e0f2fe"); gr.addColorStop(0.5, "#38bdf8"); gr.addColorStop(1, "#0369a1");
+    ctx.fillStyle = gr; ctx.shadowColor = "rgba(56,189,248,.6)"; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.arc(x1, y1, r1, 0, Math.PI * 2); ctx.fill();
+    // 摆球 2
+    gr = ctx.createRadialGradient(x2 - r2 * 0.35, y2 - r2 * 0.35, 1, x2, y2, r2);
+    gr.addColorStop(0, "#fff7ed"); gr.addColorStop(0.5, "#fb923c"); gr.addColorStop(1, "#9a3412");
+    ctx.fillStyle = gr; ctx.shadowColor = "rgba(251,146,60,.65)"; ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.arc(x2, y2, r2, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  let last = 0, statTick = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      const h = 1 / 600;
+      let n = Math.min(150, Math.max(1, Math.round(dt * timeScale / h)));
+      for (let i = 0; i < n; i++) {
+        rk4(h);
+        simT += h;
+        if (i % 3 === 0) {
+          const p = bobPositions();
+          pushTrail(p[2], p[3], Math.abs(s.w2) * l2r + Math.abs(s.w1) * 0.5);
+        }
+      }
+      draw();
+    }
+    if (now - statTick > 120) {
+      statTick = now;
+      // 能量：动能 T + 势能 U（以支点为零势能面，y 轴向下为正）
+      const p = bobPositions();
+      const T = 0.5 * s.w1 * s.w1 + 0.5 * m2r * l2r * l2r * s.w2 * s.w2 + m2r * l2r * s.w1 * s.w2 * Math.cos(s.th1 - s.th2);
+      const U = -g * (p[1] + m2r * p[3]);
+      document.getElementById("stat").textContent = `动能 ${T.toFixed(2)} · 势能 ${U.toFixed(2)} · 总能量 ${(T + U).toFixed(2)} · 仿真 ${simT.toFixed(1)}s`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：拖动摆球设定角度并轻弹释放；点空白处按左右方向推一把
+  let dragTarget = 0, dragLastTh = 0, dragLastT = 0, dragW = 0, dragged = false;
+  function pointerToCanvas(e) {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height)];
+  }
+  function hitTest(px, py) {
+    const [x1u, y1u, x2u, y2u] = bobPositions();
+    const x2 = pivotX + x2u * unit, y2 = pivotY + y2u * unit, x1 = pivotX + x1u * unit, y1 = pivotY + y1u * unit;
+    const tol = Math.max(34, unit * 0.11);
+    if (Math.hypot(px - x2, py - y2) < tol) return 2;
+    if (Math.hypot(px - x1, py - y1) < tol) return 1;
+    return 0;
+  }
+  function applyDrag(px, py) {
+    const dx = px - pivotX, dy = py - pivotY;
+    if (dragTarget === 1) {
+      s.th1 = Math.atan2(dx, dy);
+    } else {
+      const x1u = Math.sin(s.th1) * unit, y1u = Math.cos(s.th1) * unit;
+      s.th2 = Math.atan2(dx - x1u, dy - y1u);
+    }
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    const [px, py] = pointerToCanvas(e);
+    dragTarget = hitTest(px, py);
+    dragged = false;
+    canvas.setPointerCapture(e.pointerId);
+    if (dragTarget) {
+      dragLastTh = dragTarget === 1 ? s.th1 : s.th2; dragLastT = performance.now(); dragW = 0;
+      if (paused) { paused = false; userPaused = false; sync(); }
+    } else {
+      const side = px > pivotX ? 1 : -1;
+      s.w1 += side * 2.4; clearTrail();
+    }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragTarget) return;
+    const [px, py] = pointerToCanvas(e);
+    const now = performance.now();
+    applyDrag(px, py);
+    const cur = dragTarget === 1 ? s.th1 : s.th2;
+    let d = cur - dragLastTh; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    const dtE = Math.max(0.004, (now - dragLastT) / 1000);
+    dragW = dragW * 0.6 + (d / dtE) * 0.4;
+    dragLastTh = cur; dragLastT = now; dragged = true;
+    clearTrail(); draw();
+  });
+  const releaseDrag = () => {
+    if (!dragTarget) return;
+    const w = Math.max(-12, Math.min(12, dragW));
+    if (dragTarget === 1) { s.w1 = w; s.w2 *= 0.3; } else { s.w2 = w; }
+    if (!dragged) { s.w1 = 0; s.w2 = 0; }
+    dragTarget = 0; clearTrail();
+  };
+  canvas.addEventListener("pointerup", releaseDrag);
+  canvas.addEventListener("pointercancel", releaseDrag);
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("gravOut").textContent = g.toFixed(1); $("massOut").textContent = m2r.toFixed(2); $("lenOut").textContent = l2r.toFixed(2);
+    $("timeOut").textContent = timeScale.toFixed(2); $("trailOut").textContent = trailLen; $("dampOut").textContent = damping.toFixed(2);
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  function reset() {
+    s.th1 = 2.2; s.th2 = 2.7; s.w1 = 0; s.w2 = 0; simT = 0; clearTrail(); resize();
+  }
+  $("grav").addEventListener("input", (e) => { g = +e.target.value; sync(); });
+  $("mass").addEventListener("input", (e) => { m2r = +e.target.value; sync(); });
+  $("len").addEventListener("input", (e) => { l2r = +e.target.value; resize(); sync(); });
+  $("time").addEventListener("input", (e) => { timeScale = +e.target.value; sync(); });
+  $("trail").addEventListener("input", (e) => {
+    trailLen = +e.target.value;
+    if (trailCount > trailLen) { trailStart = (trailStart + trailCount - trailLen) % MAX_TRAIL; trailCount = trailLen; }
+    sync(); if (paused) draw();
+  });
+  $("damp").addEventListener("input", (e) => { damping = +e.target.value; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", reset);
+  $("kick").addEventListener("click", () => { s.w1 += (Math.random() - 0.5) * 7; s.w2 += (Math.random() - 0.5) * 5; clearTrail(); if (paused) draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") reset();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  // 静止画面：先积分一小段并留下轨迹，让减少动态偏好用户和缩略图也能看到完整形态
+  if (paused || SHOT) {
+    const steps = SHOT ? 5400 : 720;           // 截图模式积分 9 秒（每 3 步记一个轨迹点 = 1800 点）
+    for (let i = 0; i < steps; i++) {
+      rk4(1 / 600); simT += 1 / 600;
+      if (i % 3 === 0) { const p = bobPositions(); pushTrail(p[2], p[3], Math.abs(s.w2) * l2r + Math.abs(s.w1) * 0.5); }
+    }
+  }
+  resize(); sync(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

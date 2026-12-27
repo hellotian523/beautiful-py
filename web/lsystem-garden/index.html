@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>L-system 藤蔓花园</title>
+<style>
+  :root { --bg:#050d0b; --panel:rgba(8,24,20,.84); --line:rgba(110,231,183,.24); --txt:#e7fff5; --muted:#8fb8a6; --accent:#34d399; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(840px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #6ee7b7; min-width: 42px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 50px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(16,58,46,.72); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #04241a; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="按 L-system 文法逐段生长的植物；点击或拖动可改变植物扎根的位置"></canvas>
+<header class="hud">
+  <h1>L-system 藤蔓花园</h1>
+  <p>形式文法重写 + 海龟绘图 · 点击 / 拖动重新扎根 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <div class="row" style="flex:0 0 auto; gap:6px" role="group" aria-label="植物种类">
+      <button type="button" data-kind="fern" aria-pressed="true">蕨叶</button>
+      <button type="button" data-kind="tree" aria-pressed="false">繁花树</button>
+      <button type="button" data-kind="vine" aria-pressed="false">藤蔓</button>
+      <button type="button" data-kind="dandelion" aria-pressed="false">蒲公英</button>
+    </div>
+    <div class="row" style="flex:0 0 auto; gap:6px" role="group" aria-label="配色">
+      <button type="button" data-palette="emerald" aria-pressed="true">翡翠</button>
+      <button type="button" data-palette="sakura" aria-pressed="false">春樱</button>
+      <button type="button" data-palette="amber" aria-pressed="false">暮金</button>
+    </div>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>迭代层数</span><input id="iter" type="range" min="1" max="6" step="1" value="5" /><output id="iterOut">5</output></label>
+    <label class="ctl"><span>分枝角度</span><input id="angle" type="range" min="10" max="45" step="1" value="25" /><output id="angleOut">25°</output></label>
+    <label class="ctl"><span>生长速度</span><input id="speed" type="range" min="10" max="120" step="5" value="45" /><output id="speedOut">45</output></label>
+    <label class="ctl"><span>随机扰动</span><input id="jitter" type="range" min="0" max="0.4" step="0.02" value="0.1" /><output id="jitterOut">0.10</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="reroll">换一株</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并直接长成完整植株
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const KINDS = {
+    fern:      { axiom: "X", rules: { X: "F+[[X]-X]-F[-FX]+X", F: "FF" }, angle: 25, leaf: "X", step: 1 },
+    tree:      { axiom: "F", rules: { F: "FF+[+F-F-F]-[-F+F+F]" }, angle: 22, leaf: "]", step: 1 },
+    vine:      { axiom: "F", rules: { F: "FF-[-F+F+F]+[+F-F-F]" }, angle: 20, leaf: "]", step: 1 },
+    dandelion: { axiom: "X", rules: { X: "F[+X]F[-X]+X", F: "FF" }, angle: 19, leaf: "X", step: 1 }
+  };
+  const PALETTES = {
+    emerald: { bg: ["#04100c", "#06251c"], stem: ["#14532d", "#22c55e", "#86efac"], leaf: ["#34d399", "#a7f3d0", "#fbbf24"] },
+    sakura:  { bg: ["#12060d", "#2a0d1e"], stem: ["#4c1d2e", "#9d4a6b", "#f0a8c0"], leaf: ["#f9a8d4", "#fde7f3", "#fff1f2"] },
+    amber:   { bg: ["#0e0903", "#2a1a06"], stem: ["#5a3410", "#b45309", "#fbbf24"], leaf: ["#fcd34d", "#fef3c7", "#fb923c"] }
+  };
+  const MAX_SYMBOLS = 60000, MAX_SEGMENTS = 24000;
+
+  let kind = "fern", palette = "emerald", iterations = 5, angleDeg = 25, speed = 45, jitter = 0.1;
+  let paused = reduceMotion, userPaused = false;
+  let segments = [], leaves = [], reveal = 0, rootX = 0.5, W = 1280, H = 760, jitterSeed = Math.random() * 1000;
+  let titleText = "";
+
+  // 带种子的伪随机数，保证同一株在重新布局时抖动一致
+  function rand(i) { const x = Math.sin(i * 12.9898 + jitterSeed * 78.233) * 43758.5453; return x - Math.floor(x); }
+
+  function expand() {
+    const g = KINDS[kind];
+    let s = g.axiom;
+    for (let k = 0; k < iterations; k++) {
+      let out = "";
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        out += g.rules[ch] !== undefined ? g.rules[ch] : ch;
+        if (out.length > MAX_SYMBOLS) { out = out.slice(0, MAX_SYMBOLS); break; }
+      }
+      s = out;
+      if (s.length >= MAX_SYMBOLS) break;
+    }
+    return s;
+  }
+
+  // 解释文法字符串 → 线段与叶点（单位坐标，之后整体缩放进画布）
+  function build() {
+    const g = KINDS[kind];
+    const str = expand();
+    const segs = [], lv = [];
+    const stack = [];
+    let x = 0, y = 0, a = 90, depth = 0, rnd = 0; // 角度制，90 = 向上
+    const rad = (d) => d * Math.PI / 180;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === "F") {
+        const j = (rand(++rnd) - 0.5) * 2 * jitter * angleDeg;
+        const na = a + j;
+        const nx = x + Math.cos(rad(na)), ny = y + Math.sin(rad(na));
+        if (segs.length < MAX_SEGMENTS) segs.push(x, y, nx, ny, depth);
+        x = nx; y = ny; a = na;
+      } else if (ch === "+") a += angleDeg * (0.75 + rand(++rnd) * 0.5 * jitter * 2);
+      else if (ch === "-") a -= angleDeg * (0.75 + rand(++rnd) * 0.5 * jitter * 2);
+      else if (ch === "[") { stack.push(x, y, a, depth); depth++; }
+      else if (ch === "]") {
+        if (g.leaf === "]") lv.push(x, y, depth + 1);
+        depth = Math.max(0, depth - 1);
+        a = stack.pop(); y = stack.pop(); x = stack.pop();
+      } else if (ch === "X" && g.leaf === "X") lv.push(x, y, depth + 1);
+    }
+    segments = segs; leaves = lv; reveal = 0;
+  }
+
+  function panelInset() {
+    const p = document.querySelector(".panel");
+    return Math.min(H * 0.42, (p ? p.offsetHeight : 90) + 26);
+  }
+
+  function fitAndDraw() {
+    const pal = PALETTES[palette];
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, pal.bg[0]); bg.addColorStop(1, pal.bg[1]);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    // 地面微光
+    const glow = ctx.createRadialGradient(W * rootX, H * 0.94, 4, W * rootX, H * 0.94, Math.min(W, H) * 0.5);
+    glow.addColorStop(0, pal.stem[1] + "33"); glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+    // 计算包围盒（只算已揭示的部分，整株缩放保持稳定）
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    const nSeg = segments.length / 5;
+    for (let i = 0; i < nSeg; i++) {
+      const o = i * 5;
+      for (let k = 0; k < 2; k++) {
+        const px = segments[o + k * 2], py = segments[o + k * 2 + 1];
+        if (px < minX) minX = px; if (px > maxX) maxX = px;
+        if (py < minY) minY = py; if (py > maxY) maxY = py;
+      }
+    }
+    const bw = Math.max(0.001, maxX - minX), bh = Math.max(0.001, maxY - minY);
+    const topPad = 74, bottomPad = panelInset();
+    const availW = W - Math.max(36, W * 0.06), availH = Math.max(80, H - topPad - bottomPad);
+    const scale = Math.min(availW / bw, availH / bh);
+    const ox = W * rootX - (minX + bw / 2) * scale;
+    const oy = topPad + availH - (minY) * scale;
+    const tx = (ux, uy) => [ox + ux * scale, oy - uy * scale];
+
+    const shown = Math.min(nSeg, Math.floor(reveal));
+    const maxDepth = Math.max(1, iterations + 1);
+    ctx.lineCap = "round";
+    // 按深度分桶批量描边，减少状态切换
+    for (let d = 0; d < maxDepth; d++) {
+      ctx.beginPath();
+      let has = false;
+      for (let i = 0; i < shown; i++) {
+        const o = i * 5;
+        if (segments[o + 4] !== d) continue;
+        const [x1, y1] = tx(segments[o], segments[o + 1]);
+        const [x2, y2] = tx(segments[o + 2], segments[o + 3]);
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); has = true;
+      }
+      if (!has) continue;
+      const k = d / Math.max(1, maxDepth - 1);
+      ctx.strokeStyle = k < 0.5 ? pal.stem[0] : k < 0.85 ? pal.stem[1] : pal.stem[2];
+      ctx.lineWidth = Math.max(1, (1 - k) * Math.min(W, H) * 0.009 + 0.8);
+      ctx.globalAlpha = 0.92;
+      ctx.stroke();
+    }
+    // 叶子 / 花：只在对应位置的线段已揭示后出现
+    const nLeaf = leaves.length / 3;
+    const shownRatio = nSeg ? shown / nSeg : 0;
+    for (let i = 0; i < nLeaf; i++) {
+      if (i / nLeaf > shownRatio) break;
+      const o = i * 3;
+      const [lx, ly] = tx(leaves[o], leaves[o + 1]);
+      const lr = Math.max(1.6, scale * (0.018 + (leaves[o + 2] % 3) * 0.008));
+      const col = pal.leaf[(i + (leaves[o + 2] | 0)) % pal.leaf.length];
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      // 两片小叶组成花瓣状
+      ctx.ellipse(lx - lr * 0.7, ly, lr, lr * 0.55, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(lx + lr * 0.7, ly, lr, lr * 0.55, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    titleText = `${kind === "fern" ? "蕨叶" : kind === "tree" ? "繁花树" : kind === "vine" ? "藤蔓" : "蒲公英"} · 第 ${iterations} 层 · ${nSeg} 段`;
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2600000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    fitAndDraw();
+  }
+
+  function restart(keepRoot) {
+    if (!keepRoot) rootX = 0.5;
+    jitterSeed = Math.random() * 1000;
+    build(); fitAndDraw();
+  }
+
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    const total = segments.length / 5;
+    if (!paused && reveal < total) {
+      reveal = Math.min(total, reveal + speed * dt * Math.max(1, total / 900));
+      fitAndDraw();
+    }
+    document.getElementById("stat").textContent = reveal < total ? `生长中 ${Math.min(100, Math.round(reveal / Math.max(1, total) * 100))}% · ${titleText}` : titleText;
+    requestAnimationFrame(loop);
+  }
+
+  // 指针交互：点击/拖动改变扎根位置，并从那里重新生长
+  let dragging = false;
+  function setRoot(e) {
+    const r = canvas.getBoundingClientRect();
+    rootX = Math.max(0.08, Math.min(0.92, (e.clientX - r.left) / r.width));
+  }
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); setRoot(e); restart(true); });
+  canvas.addEventListener("pointermove", (e) => { if (dragging) { setRoot(e); fitAndDraw(); } });
+  const stopDrag = () => { dragging = false; };
+  canvas.addEventListener("pointerup", stopDrag); canvas.addEventListener("pointercancel", stopDrag);
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("iterOut").textContent = iterations; $("angleOut").textContent = angleDeg + "°";
+    $("speedOut").textContent = speed; $("jitterOut").textContent = jitter.toFixed(2);
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  document.querySelectorAll("button[data-kind]").forEach(b => b.addEventListener("click", () => {
+    kind = b.dataset.kind;
+    document.querySelectorAll("button[data-kind]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    angleDeg = KINDS[kind].angle; $("angle").value = angleDeg;
+    restart(true); sync();
+  }));
+  document.querySelectorAll("button[data-palette]").forEach(b => b.addEventListener("click", () => {
+    palette = b.dataset.palette;
+    document.querySelectorAll("button[data-palette]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    fitAndDraw();
+  }));
+  function rebuild() { build(); fitAndDraw(); }
+  $("iter").addEventListener("input", (e) => { iterations = +e.target.value; sync(); rebuild(); });
+  $("angle").addEventListener("input", (e) => { angleDeg = +e.target.value; sync(); rebuild(); });
+  $("speed").addEventListener("input", (e) => { speed = +e.target.value; sync(); });
+  $("jitter").addEventListener("input", (e) => { jitter = +e.target.value; sync(); rebuild(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", () => { restart(false); });
+  $("reroll").addEventListener("click", () => { restart(true); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") $("reset").click();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", () => { resize(); });
+
+  resize(); sync(); restart(false);
+  if (SHOT && !paused) { reveal = segments.length / 5; fitAndDraw(); }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

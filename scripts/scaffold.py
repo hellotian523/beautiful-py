@@ -8,6 +8,15 @@ ROOT = Path(__file__).resolve().parent.parent
 GALLERY_JSON = ROOT / "gallery.json"
 BANNED = ["hm.baidu.com", "weidian.com", "pan.quark.cn", "mp.weixin.qq.com", "hide_buttom"]
 
+def ensure_id_available(item_id: str, kind: str) -> None:
+    """id 在 web / python 两类作品间必须全局唯一，创建前先检查并给出明确提示。"""
+    data = json.loads(GALLERY_JSON.read_text(encoding="utf-8"))
+    for other in ("web", "python"):
+        if any(i.get("id") == item_id for i in data.get(other, [])):
+            hint = "请换一个名称" if other != kind else f"同名 {other} 作品已存在，请换一个名称"
+            raise SystemExit(f"✗ 作品 id `{item_id}` 已被 {other} 作品占用（id 需在 Web 与 Python 之间唯一），{hint}。")
+
+
 def register(item: dict, kind: str) -> None:
     data = json.loads(GALLERY_JSON.read_text(encoding="utf-8"))
     items = data.setdefault(kind, [])
@@ -20,6 +29,7 @@ def register(item: dict, kind: str) -> None:
 def new_python(slug: str, title: str | None = None, tmpl: str = "turtle") -> Path:
     slug = re.sub(r"[^a-zA-Z0-9_]+", "_", slug).strip("_").lower()
     title = title or slug.replace("_", " ").title()
+    ensure_id_available(slug, "python")
     dest = ROOT / "python" / "generative" / f"{slug}.py"
     if dest.exists():
         print(f"File {dest} already exists.")
@@ -119,6 +129,7 @@ if __name__ == "__main__":
 def new_web(slug: str, title: str | None = None) -> Path:
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", slug).strip("-").lower()
     title = title or slug.replace("-", " ").title()
+    ensure_id_available(slug.replace("-", "_"), "web")
     dest_dir = ROOT / "web" / slug
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / "index.html"
@@ -174,8 +185,8 @@ def new_web(slug: str, title: str | None = None) -> Path:
         }}
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `hsl(${p.hue}, 90%, 65%)`;
-        ctx.shadowColor = `hsl(${p.hue}, 90%, 65%)`;
+        ctx.fillStyle = `hsl(${{p.hue}}, 90%, 65%)`;
+        ctx.shadowColor = `hsl(${{p.hue}}, 90%, 65%)`;
         ctx.shadowBlur = 10;
         ctx.fill();
       }});
@@ -206,6 +217,7 @@ def import_local(source_path: str, title: str | None = None) -> None:
     if src.is_file() and src.suffix == ".py":
         slug = src.stem
         title = title or slug.replace("_", " ").title()
+        ensure_id_available(slug, "python")
         dest = ROOT / "python" / "generative" / src.name
         shutil.copy2(src, dest)
         rel = f"python/generative/{src.name}"
@@ -218,6 +230,7 @@ def import_local(source_path: str, title: str | None = None) -> None:
     elif src.is_file() and src.suffix in (".html", ".htm"):
         slug = src.stem
         title = title or slug.replace("-", " ").title()
+        ensure_id_available(slug.replace("-", "_"), "web")
         dest_dir = ROOT / "web" / slug
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / "index.html"
@@ -234,6 +247,7 @@ def import_local(source_path: str, title: str | None = None) -> None:
     elif src.is_dir():
         slug = src.name
         title = title or slug.replace("-", " ").title()
+        ensure_id_available(slug.replace("-", "_"), "web")
         dest_dir = ROOT / "web" / slug
         if dest_dir.exists(): shutil.rmtree(dest_dir)
         shutil.copytree(src, dest_dir)

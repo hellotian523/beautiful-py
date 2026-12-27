@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>分形火焰 · Fractal Flame</title>
+<style>
+  :root { --bg:#05040a; --panel:rgba(16,10,26,.84); --line:rgba(244,114,182,.26); --txt:#fff1f7; --muted:#b79ab3; --accent:#f472b6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #view:active { cursor: grabbing; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(840px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #f9a8d4; min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 50px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(88,28,74,.66); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #3b0626; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="分形火焰：混沌游戏迭代仿射变换与非线性变形，在屏幕上逐渐累积出发光的分形羽焰；拖动可平移，轻点切换形态"></canvas>
+<header class="hud">
+  <h1>分形火焰</h1>
+  <p>迭代函数系统 IFS + 旋涡 / 马蹄变形 + 对数密度着色 · 拖动平移 · 轻点切换形态 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <div class="row" style="flex:0 0 auto; gap:6px" role="group" aria-label="形态">
+      <button type="button" data-flame="0" aria-pressed="true">漩涡羽焰</button>
+      <button type="button" data-flame="1" aria-pressed="false">双螺旋</button>
+      <button type="button" data-flame="2" aria-pressed="false">星云翼</button>
+    </div>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>迭代速度</span><input id="speed" type="range" min="8000" max="260000" step="2000" value="90000" /><output id="speedOut">90k</output></label>
+    <label class="ctl"><span>曝光</span><input id="expo" type="range" min="0.2" max="4" step="0.05" value="1.4" /><output id="expoOut">1.40</output></label>
+    <label class="ctl"><span>色相偏移</span><input id="hue" type="range" min="0" max="360" step="5" value="0" /><output id="hueOut">0°</output></label>
+    <label class="ctl"><span>缩放</span><input id="zoom" type="range" min="0.5" max="3" step="0.05" value="1" /><output id="zoomOut">1.00×</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="mirror" aria-pressed="true">镜像对称</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并预迭代足够多的点
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  // 三种手工设计的 IFS：仿射系数 + 非线性变形（swirl 旋涡 / horseshoe 马蹄 / none）
+  const FLAMES = [
+    { name: "漩涡羽焰", start: [0.12, 0.08], zoom0: 1.25, transforms: [
+      { a: 0.52, b: 0.00, c: 0.00, d: 0.00, e: 0.52, f: 0.08, vary: "swirl", w: 0.42, col: [1.00, 0.50, 0.14] },
+      { a: 0.46, b: 0.22, c: -0.18, d: -0.22, e: 0.46, f: -0.12, vary: "none", w: 0.26, col: [0.20, 0.62, 1.00] },
+      { a: -0.34, b: 0.34, c: 0.26, d: 0.34, e: 0.34, f: -0.22, vary: "swirl", w: 0.20, col: [1.00, 0.24, 0.62] },
+      { a: 0.30, b: -0.18, c: 0.04, d: 0.18, e: 0.30, f: 0.30, vary: "horseshoe", w: 0.12, col: [1.00, 0.86, 0.42] }
+    ] },
+    { name: "双螺旋", start: [-0.1, 0.05], zoom0: 1.45, transforms: [
+      { a: 0.62, b: 0.00, c: 0.14, d: 0.00, e: 0.62, f: 0.00, vary: "swirl", w: 0.40, col: [1.00, 0.72, 0.28] },
+      { a: 0.58, b: 0.10, c: -0.16, d: -0.10, e: -0.58, f: 0.16, vary: "none", w: 0.34, col: [0.22, 0.80, 1.00] },
+      { a: 0.36, b: 0.36, c: 0.02, d: -0.36, e: 0.36, f: -0.20, vary: "swirl", w: 0.16, col: [0.86, 0.34, 1.00] },
+      { a: 0.30, b: 0.00, c: -0.02, d: 0.00, e: 0.30, f: 0.24, vary: "horseshoe", w: 0.10, col: [1.00, 0.92, 0.66] }
+    ] },
+    { name: "星云翼", start: [0.05, -0.04], zoom0: 1.12, transforms: [
+      { a: 0.68, b: 0.18, c: 0.06, d: -0.18, e: 0.68, f: 0.02, vary: "none", w: 0.40, col: [1.00, 0.80, 0.44] },
+      { a: 0.50, b: -0.40, c: -0.22, d: 0.40, e: 0.50, f: 0.20, vary: "swirl", w: 0.28, col: [0.32, 0.78, 1.00] },
+      { a: -0.30, b: 0.52, c: 0.12, d: 0.52, e: 0.30, f: -0.14, vary: "none", w: 0.20, col: [1.00, 0.36, 0.56] },
+      { a: 0.34, b: 0.22, c: -0.08, d: -0.22, e: 0.34, f: 0.28, vary: "horseshoe", w: 0.12, col: [0.60, 1.00, 0.72] }
+    ] }
+  ];
+
+  let flameIdx = 0, chunk = 90000, exposure = 1.4, hueShift = 0, zoom = 1, mirror = true;
+  let paused = reduceMotion, userPaused = false;
+  let W = 1280, H = 760, bw = 480, bh = 270;
+  let accR, accG, accB;                 // 每个像素的 RGB 密度累积
+  let px = 0.1, py = 0.1, cr = 1, cg = 0.6, cb = 0.3;   // 当前迭代点与颜色
+  let totalPoints = 0, panX = 0, panY = 0, dirtyAcc = false;
+  const buf = document.createElement("canvas");
+  const bctx = buf.getContext("2d");
+  let bimg, bpix;
+  // 颜色查找：把 0..255 的 sRGB 预乘密度映射做成 1024 级表，逐像素着色时只做一次乘法 + 查表
+  let cdf = new Float32Array(8);        // 按权重累积的分布函数
+
+  function buildCdf() {
+    const T = FLAMES[flameIdx].transforms;
+    let sum = 0;
+    cdf = new Float32Array(T.length);
+    for (let i = 0; i < T.length; i++) { sum += T[i].w; cdf[i] = sum; }
+    for (let i = 0; i < T.length; i++) cdf[i] /= sum;
+  }
+
+  // 色相旋转（绕灰度轴），用于全局色相偏移滑杆
+  function hueRotate(col, deg) {
+    if (!deg) return col;
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const m = [
+      c + (1 - c) / 3, (1 - c) / 3 - s * Math.sqrt(1 / 3), (1 - c) / 3 + s * Math.sqrt(1 / 3),
+      (1 - c) / 3 + s * Math.sqrt(1 / 3), c + (1 - c) / 3, (1 - c) / 3 - s * Math.sqrt(1 / 3),
+      (1 - c) / 3 - s * Math.sqrt(1 / 3), (1 - c) / 3 + s * Math.sqrt(1 / 3), c + (1 - c) / 3
+    ];
+    const r = col[0], g = col[1], b = col[2];
+    return [
+      Math.min(1, Math.max(0, r * m[0] + g * m[1] + b * m[2])),
+      Math.min(1, Math.max(0, r * m[3] + g * m[4] + b * m[5])),
+      Math.min(1, Math.max(0, r * m[6] + g * m[7] + b * m[8]))
+    ];
+  }
+  function transformedColors() {
+    return FLAMES[flameIdx].transforms.map(t => hueRotate(t.col, hueShift));
+  }
+  let TCOL = [];
+
+  function allocBuffers() {
+    const px2 = Math.min(window.devicePixelRatio || 1, 2);
+    const cw = canvas.clientWidth || window.innerWidth, chh = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px2, Math.sqrt(2400000 / Math.max(1, cw * chh)));
+    W = Math.max(1, Math.round(cw * k)); H = Math.max(1, Math.round(chh * k));
+    canvas.width = W; canvas.height = H;
+    // 内部累积缓冲：宽最多 520，像素总数上限约 14 万
+    bw = Math.min(520, W);
+    bh = Math.max(120, Math.round(bw * H / W));
+    const n = bw * bh;
+    accR = new Float32Array(n); accG = new Float32Array(n); accB = new Float32Array(n);
+    buf.width = bw; buf.height = bh;
+    bimg = bctx.createImageData(bw, bh); bpix = bimg.data;
+    panX = 0; panY = 0;
+  }
+  function clearAcc() { accR.fill(0); accG.fill(0); accB.fill(0); totalPoints = 0; }
+
+  function resetFlame(keepView) {
+    const F = FLAMES[flameIdx];
+    if (!keepView) { panX = 0; panY = 0; zoom = F.zoom0; document.getElementById("zoom").value = zoom; }
+    px = F.start[0]; py = F.start[1];
+    clearAcc(); buildCdf(); TCOL = transformedColors(); syncLabels(); draw();
+  }
+
+  const scale = () => Math.min(bw, bh) * 0.5 * zoom;
+
+  // 单次迭代：仿射 → 非线性变形 → 累积颜色
+  function iterate(n) {
+    const T = FLAMES[flameIdx].transforms, nt = T.length, cols = TCOL;
+    const sc = scale(), cx = bw / 2 + panX, cy = bh / 2 + panY;
+    let x = px, y = py, r = cr, g = cg, b = cb;
+    const n4 = bw * bh;
+    for (let i = 0; i < n; i++) {
+      // 轮盘赌选择变换
+      const u = Math.random();
+      let k = 0; while (k < nt - 1 && u > cdf[k]) k++;
+      const t = T[k];
+      const nx = t.a * x + t.b * y + t.c, ny = t.d * x + t.e * y + t.f;
+      let fx = nx, fy = ny;
+      if (t.vary === "swirl") { const q = nx * nx + ny * ny; const s = Math.sin(q), c = Math.cos(q); fx = nx * s - ny * c; fy = nx * c + ny * s; }
+      else if (t.vary === "horseshoe") { const rr = Math.sqrt(nx * nx + ny * ny) + 1e-6; fx = (nx - ny) * (nx + ny) / rr; fy = 2 * nx * ny / rr; }
+      x = fx; y = fy;
+      const col = cols[k];
+      r = (r + col[0]) * 0.5; g = (g + col[1]) * 0.5; b = (b + col[2]) * 0.5;
+      // 映射到缓冲像素并累加
+      const ix = (cx + x * sc) | 0, iy = (cy + y * sc) | 0;
+      if (ix >= 0 && ix < bw && iy >= 0 && iy < bh) {
+        const id = iy * bw + ix;
+        accR[id] += r; accG[id] += g; accB[id] += b;
+        if (mirror) {
+          const mx = (cx - x * sc) | 0;
+          if (mx >= 0 && mx < bw) { const id2 = iy * bw + mx; accR[id2] += r; accG[id2] += g; accB[id2] += b; }
+        }
+      }
+    }
+    px = x; py = y; cr = r; cg = g; cb = b;
+    totalPoints += n * (mirror ? 2 : 1);
+  }
+
+  function toneMap() {
+    // 自适应曝光：按“平均每像素累积密度”归一，保证累积再久也不会过曝成白团
+    const k = 0.4 * exposure * (bw * bh) / Math.max(1, totalPoints);
+    for (let i = 0, p = 0; i < accR.length; i++, p += 4) {
+      const r = 1 - Math.exp(-accR[i] * k), g = 1 - Math.exp(-accG[i] * k), b = 1 - Math.exp(-accB[i] * k);
+      // 轻微 gamma 提亮暗部
+      bpix[p] = 255 * (r > 0 ? Math.pow(r, 0.82) : 0);
+      bpix[p + 1] = 255 * (g > 0 ? Math.pow(g, 0.82) : 0);
+      bpix[p + 2] = 255 * (b > 0 ? Math.pow(b, 0.82) : 0);
+      bpix[p + 3] = 255;
+    }
+    bctx.putImageData(bimg, 0, 0);
+  }
+
+  function draw() {
+    ctx.fillStyle = "#05040a"; ctx.fillRect(0, 0, W, H);
+    if (!accR) return;
+    toneMap();
+    // 保持缓冲宽高比，cover 铺满
+    const s = Math.max(W / bw, H / bh), dw = bw * s, dh = bh * s;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(buf, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+
+  let last = 0, lastDraw = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      // 每帧迭代点数 = 速度 × dt（并受上限约束），低帧率设备也不会掉队太多
+      const n = Math.min(300000, Math.max(2000, Math.round(chunk * dt * 60)));
+      iterate(n);
+      draw();
+    }
+    if (now - lastDraw > 200) {
+      lastDraw = now;
+      const F = FLAMES[flameIdx];
+      document.getElementById("stat").textContent = `${F.name} · 已累积 ${(totalPoints / 1e6).toFixed(2)}M 点 · 缓冲 ${bw}×${bh}`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：拖动平移；轻点切换形态
+  let downX = 0, downY = 0, moved = false, dragging = false;
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; moved = false; downX = e.clientX; downY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 5) moved = true;
+    const r = canvas.getBoundingClientRect();
+    panX += (e.clientX - downX) * (bw / r.width); panY += (e.clientY - downY) * (bh / r.height);
+    downX = e.clientX; downY = e.clientY;
+    // 平移改变了点→像素的映射，已累积的缓冲作废，重新累积
+    clearAcc();
+    if (paused) draw();
+  });
+  const endDrag = (e) => {
+    if (!dragging) return; dragging = false;
+    if (!moved && e.type === "pointerup") { flameIdx = (flameIdx + 1) % FLAMES.length; setFlameButton(); resetFlame(false); if (paused) draw(); }
+  };
+  canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function syncLabels() {
+    $("speedOut").textContent = Math.round(chunk / 1000) + "k"; $("expoOut").textContent = exposure.toFixed(2);
+    $("hueOut").textContent = hueShift + "°"; $("zoomOut").textContent = zoom.toFixed(2) + "×";
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  function setFlameButton() {
+    document.querySelectorAll("button[data-flame]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.flame === flameIdx)));
+  }
+  document.querySelectorAll("button[data-flame]").forEach(b => b.addEventListener("click", () => { flameIdx = +b.dataset.flame; setFlameButton(); resetFlame(false); }));
+  $("speed").addEventListener("input", (e) => { chunk = +e.target.value; syncLabels(); });
+  $("expo").addEventListener("input", (e) => { exposure = +e.target.value; syncLabels(); if (paused) draw(); });
+  $("hue").addEventListener("input", (e) => { hueShift = +e.target.value; TCOL = transformedColors(); clearAcc(); syncLabels(); if (paused) draw(); });
+  $("zoom").addEventListener("input", (e) => { zoom = +e.target.value; clearAcc(); syncLabels(); if (paused) draw(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; syncLabels(); });
+  $("reset").addEventListener("click", () => resetFlame(false));
+  $("mirror").addEventListener("click", (e) => { mirror = !mirror; e.currentTarget.setAttribute("aria-pressed", String(mirror)); clearAcc(); if (paused) draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") resetFlame(false);
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; syncLabels(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; syncLabels(); }
+  });
+  window.addEventListener("resize", () => { allocBuffers(); resetFlame(true); draw(); });
+
+  allocBuffers(); resetFlame(false);
+  // 静止画面（减少动态偏好）：预迭代约 18 万点后渲染一帧；截图模式迭代 140 万点让羽焰充分成形
+  if (paused || SHOT) { iterate(SHOT ? 1400000 : 180000); draw(); }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

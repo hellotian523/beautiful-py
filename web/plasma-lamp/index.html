@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>等离子熔岩灯 · Plasma Lamp</title>
+<style>
+  :root { --bg:#090512; --panel:rgba(22,12,34,.84); --line:rgba(230,170,255,.24); --txt:#f7eeff; --muted:#b5a1c9; --accent:#ff7ac8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.85); letter-spacing: .02em; }
+  .hud p { color: #dcc8ec; font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.95); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 40px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(58,26,72,.78); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #2a0720; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .fallback { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px; background: #0a0612; }
+  .fallback[hidden] { display: none; }
+  .fallback img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; }
+  .fb-card { position: relative; max-width: 460px; background: rgba(17,9,26,.9); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: grid; gap: 8px; }
+  .fb-card h2 { font-size: 18px; }
+  .fb-card p { color: var(--muted); font-size: 13.5px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="等离子熔岩灯：几团发光的熔融等离子在深色玻璃里缓慢上浮、融合又分开，电场纹路在其中流动；移动或拖动指针会牵引其中一团熔球"></canvas>
+<div class="fallback" id="fallback" hidden>
+  <img id="fallbackImg" src="../../assets/previews/plasma_lamp.jpg" alt="等离子熔岩灯作品的静态海报" />
+  <div class="fb-card">
+    <h2>WebGL 没能启动</h2>
+    <p id="fbReason">当前浏览器或设备暂时无法创建 WebGL 上下文，所以无法实时渲染这盏着色器熔岩灯。</p>
+    <p>上面是作品的静态海报；换用支持 WebGL 的浏览器，或在浏览器设置里开启硬件加速后刷新，就能移动指针牵引熔球并调节参数。</p>
+  </div>
+</div>
+<header class="hud">
+  <h1>等离子熔岩灯</h1>
+  <p>移动 / 拖动指针牵引熔球 · 按住加热 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>流动速度</span><input id="speed" type="range" min="0" max="200" step="2" value="100" /><output id="speedOut">1.00</output></label>
+    <label class="ctl"><span>熔球大小</span><input id="size" type="range" min="30" max="130" step="1" value="80" /><output id="sizeOut">0.80</output></label>
+    <label class="ctl"><span>色相偏移</span><input id="hue" type="range" min="0" max="100" step="1" value="0" /><output id="hueOut">0.00</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const SHOT = /[?&]shot=1/.test(location.search);
+  const FORCE_FB = /[?&]gl=0/.test(location.search);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (SHOT) document.body.classList.add("clean");
+
+  function showFallback(reason) {
+    document.getElementById("fallback").hidden = false;
+    if (reason) document.getElementById("fbReason").textContent = reason;
+    document.querySelector(".hud").hidden = true;
+    document.getElementById("panel").hidden = true;
+  }
+
+  const VS = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+  `;
+  const FS = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform vec2 uMouse;
+    uniform float uHold;
+    uniform float uSize;
+    uniform float uHue;
+    uniform float uPal;
+
+    float smin(float a, float b, float k) {
+      float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+      return mix(b, a, h) - k * h * (1.0 - h);
+    }
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                 mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+    float fbm(vec2 p) {
+      float s = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(11.3, 7.1); a *= 0.5; }
+      return s;
+    }
+    // 调色板：三段色带（暗部 / 中间 / 高光），随配色与色相偏移改变
+    vec3 ramp(float t) {
+      vec3 a, b, c;
+      if (uPal < 0.5) { a = vec3(0.16, 0.02, 0.3); b = vec3(0.95, 0.18, 0.62); c = vec3(0.55, 0.95, 1.0); }
+      else if (uPal < 1.5) { a = vec3(0.2, 0.04, 0.06); b = vec3(1.0, 0.48, 0.12); c = vec3(1.0, 0.95, 0.7); }
+      else { a = vec3(0.02, 0.12, 0.16); b = vec3(0.12, 0.85, 0.55); c = vec3(0.8, 1.0, 0.92); }
+      t = fract(t + uHue + 0.02 * uPal);
+      vec3 col = t < 0.5 ? mix(a, b, smoothstep(0.0, 0.5, t)) : mix(b, c, smoothstep(0.5, 1.0, t));
+      return col;
+    }
+    float sdBlob(vec2 p, vec2 c, float r) { return length(p - c) - r; }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy * 2.0 - uRes) / min(uRes.x, uRes.y);
+      float t = uTime;
+      vec2 m = uMouse;                     // 已按画面比例换算过的指针坐标
+      float s = uSize;
+
+      // 五团熔球：四团沿利萨如轨迹缓慢上浮，第五团跟随指针
+      float k = 0.34 * s + 0.05;
+      float d = 1e5;
+      d = smin(d, sdBlob(uv, vec2(0.52 * sin(t * 0.47), 0.44 * sin(t * 0.61 + 1.3)), 0.3 * s), k);
+      d = smin(d, sdBlob(uv, vec2(0.6 * sin(t * 0.33 + 2.1), 0.36 * sin(t * 0.53 + 0.4)), 0.24 * s), k);
+      d = smin(d, sdBlob(uv, vec2(0.38 * sin(t * 0.71 + 4.0), 0.5 * sin(t * 0.39 + 2.6)), 0.2 * s), k);
+      d = smin(d, sdBlob(uv, vec2(0.66 * sin(t * 0.29 + 5.2), 0.3 * sin(t * 0.83 + 3.9)), 0.16 * s), k);
+      float md = sdBlob(uv, m, (0.17 + 0.1 * uHold) * s);
+      d = smin(d, md, k * 0.8);
+
+      // 背景：深色玻璃 + 稀疏的星点颗粒 + 缓慢流动的电场雾
+      vec3 col = mix(vec3(0.035, 0.018, 0.07), vec3(0.075, 0.03, 0.12), vUv.y + 0.25 * uv.x);
+      vec2 cell = floor(vUv * uRes / 44.0);
+      vec2 dotPos = fract(vUv * uRes / 44.0) - 0.5;
+      float star = step(0.99, hash21(cell)) * (1.0 - smoothstep(0.02, 0.1, length(dotPos)));
+      col += star * 0.5 * vec3(0.8, 0.75, 1.0) * (0.55 + 0.45 * sin(t + hash21(cell + 3.1) * 20.0));
+      float fogNoise = fbm(uv * 1.7 + vec2(t * 0.05, -t * 0.04));
+      col += ramp(0.55) * 0.09 * fogNoise * smoothstep(-0.6, 0.9, uv.y);
+
+      // 电场纹路：随熔球融合处扭曲，形成等离子丝
+      vec2 warp = uv + 0.22 * vec2(sin(uv.y * 4.0 + t * 0.8), cos(uv.x * 3.4 - t * 0.6));
+      float plasma = fbm(warp * 2.6 + vec2(0.0, t * 0.16));
+      float veins = pow(1.0 - abs(plasma * 2.0 - 1.0), 6.0);
+
+      // 熔球内部：热核随深度升温；边缘一圈明亮的壳
+      float inside = smoothstep(0.015, -0.035, d);
+      float depth = clamp(-d / max(0.2, 0.55 * s), 0.0, 1.0);
+      float heat = 0.32 + 0.5 * depth + 0.26 * plasma + 0.1 * uHold * smoothstep(-0.3, 0.0, md);
+      vec3 inner = ramp(heat) + ramp(0.95) * pow(depth, 3.0) * 0.5;
+      inner += ramp(0.6) * veins * 0.3 * (0.4 + 0.6 * inside);
+      col = mix(col, inner, inside * 0.94);
+
+      // 外发光与薄壳
+      float glow = exp(-max(d, 0.0) * 6.0 / max(0.5, s));
+      col += ramp(0.62) * glow * 0.42;
+      float shell = 1.0 - smoothstep(0.0, 0.022, abs(d));
+      col += ramp(0.92) * shell * 0.75;
+
+      // 玻璃罐：椭圆边界，外部压暗，内部带一点纵向高光
+      float vessel = length(uv * vec2(1.0, 0.82 + 0.18 * 0.0)) - 0.94;
+      float inGlass = smoothstep(0.02, -0.03, vessel);
+      col *= 0.42 + 0.58 * inGlass;
+      col += vec3(0.9, 0.85, 1.0) * 0.06 * smoothstep(0.5, 0.0, abs(uv.x + 0.56)) * smoothstep(-0.7, 0.2, uv.y) * inGlass * smoothstep(0.7, -0.1, uv.y);
+      float rim = 1.0 - smoothstep(0.0, 0.035, abs(vessel));
+      col += ramp(0.75) * rim * 0.28;
+
+      // 色调压缩、暗角与抖动
+      col = col / (1.0 + col * 0.45);
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.85));
+      vec2 q = vUv - 0.5;
+      col *= 1.0 - 0.5 * dot(q, q);
+      float dither = hash21(gl_FragCoord.xy) - 0.5;
+      col += dither * 0.014;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `;
+
+  // ---------- WebGL 初始化 ----------
+  let gl = null;
+  if (!FORCE_FB) {
+    try { gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance" }) || canvas.getContext("experimental-webgl"); } catch (e) { gl = null; }
+  }
+  if (!gl) { showFallback(); return; }
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader compile error");
+    return s;
+  }
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "program link error");
+  } catch (err) {
+    showFallback("着色器编译失败：" + (err && err.message ? err.message : "未知错误"));
+    return;
+  }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {};
+  ["uRes", "uTime", "uMouse", "uHold", "uSize", "uHue", "uPal"].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+
+  // ---------- 状态 ----------
+  const DEFAULTS = { speed: 100, size: 80, hue: 0 };
+  const state = {
+    speed: DEFAULTS.speed, size: DEFAULTS.size, hue: DEFAULTS.hue, pal: 0,
+    mx: 0.25, my: 0.1, tmx: 0.25, tmy: 0.1, hold: 0, thold: 0,
+    paused: false, time: 0, dragging: false, lastT: 0,
+    scale: 1, dprCap: 1.5, frames: 0, acc: 0, fps: 0, w: 0, h: 0
+  };
+  const $ = (id) => document.getElementById(id);
+  const speedEl = $("speed"), sizeEl = $("size"), hueEl = $("hue"), stat = $("stat"), toggleBtn = $("toggle"), panel = $("panel");
+
+  function syncOutputs() {
+    $("speedOut").textContent = (state.speed / 100).toFixed(2);
+    $("sizeOut").textContent = (state.size / 100).toFixed(2);
+    $("hueOut").textContent = (state.hue / 100).toFixed(2);
+  }
+  speedEl.addEventListener("input", () => { state.speed = +speedEl.value; syncOutputs(); requestRender(); });
+  sizeEl.addEventListener("input", () => { state.size = +sizeEl.value; syncOutputs(); requestRender(); });
+  hueEl.addEventListener("input", () => { state.hue = +hueEl.value; syncOutputs(); requestRender(); });
+
+  function resize() {
+    const cssW = Math.max(1, canvas.clientWidth), cssH = Math.max(1, window.innerHeight || document.documentElement.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, state.dprCap);
+    const q = SHOT ? 1 : state.scale;
+    const w = Math.max(160, Math.round(cssW * dpr * q)), h = Math.max(120, Math.round(cssH * dpr * q));
+    if (w !== state.w || h !== state.h) {
+      state.w = w; state.h = h; canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h);
+    }
+  }
+  window.addEventListener("resize", () => { resize(); requestRender(); });
+
+  function draw() {
+    resize();
+    const aspect = state.w / Math.max(1, state.h);
+    gl.uniform2f(U.uRes, state.w, state.h);
+    gl.uniform1f(U.uTime, SHOT ? 9.5 : state.time);
+    gl.uniform2f(U.uMouse, state.mx * aspect, state.my);
+    gl.uniform1f(U.uHold, state.hold);
+    gl.uniform1f(U.uSize, state.size / 100);
+    gl.uniform1f(U.uHue, state.hue / 100);
+    gl.uniform1f(U.uPal, state.pal);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  let rafId = 0, pending = false;
+  const animating = () => !state.paused && !reduceMotion && !document.hidden && !SHOT;
+  function requestRender() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; draw(); });
+  }
+  function frame(now) {
+    rafId = 0;
+    if (document.hidden) return;
+    const dt = state.lastT ? Math.min(0.05, (now - state.lastT) / 1000) : 0.016;
+    state.lastT = now;
+    if (animating()) {
+      state.time += dt * state.speed / 100;
+      const ease = 1 - Math.pow(0.0015, dt);
+      state.mx += (state.tmx - state.mx) * ease;
+      state.my += (state.tmy - state.my) * ease;
+      state.hold += (state.thold - state.hold) * Math.min(1, dt * 5);
+    }
+    draw();
+    state.frames++; state.acc += dt;
+    if (state.acc >= 0.5) {
+      state.fps = state.frames / state.acc; state.frames = 0; state.acc = 0;
+      if (!SHOT) {
+        if (state.fps < 26 && state.scale > 0.5) { state.scale = Math.max(0.5, state.scale * 0.86); resize(); }
+        else if (state.fps > 54 && state.scale < 1) { state.scale = Math.min(1, state.scale * 1.08); resize(); }
+        if (state.fps < 20 && state.dprCap > 1) state.dprCap = 1;
+      }
+      stat.textContent = state.fps.toFixed(0) + " fps · " + Math.round(state.scale * 100) + "%";
+    }
+    schedule();
+  }
+  function schedule() { if (!rafId && !document.hidden && !SHOT) rafId = requestAnimationFrame(frame); }
+
+  // ---------- 交互：指针牵引熔球 ----------
+  function pointerPos(e) {
+    if (SHOT) return;   // 截图模式下忽略无头浏览器误发的指针事件
+    const r = canvas.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    const y = 1 - ((e.clientY - r.top) / Math.max(1, r.height)) * 2;
+    const aspect = r.width / Math.max(1, r.height);
+    state.tmx = Math.max(-1.7, Math.min(1.7, x * aspect));
+    state.tmy = Math.max(-1, Math.min(1, y));
+    if (!animating()) { state.mx = state.tmx; state.my = state.tmy; }
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    pointerPos(e);
+    state.dragging = true; state.thold = 1;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (!animating()) { state.hold = 1; requestRender(); }
+  });
+  canvas.addEventListener("pointermove", (e) => { pointerPos(e); if (!animating()) requestRender(); });
+  function endPointer(e) {
+    state.dragging = false; state.thold = 0;
+    if (e && e.pointerId !== undefined) { try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ } }
+    if (!animating()) { state.hold = 0; requestRender(); }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", () => { if (!state.dragging) { state.thold = 0; if (!animating()) { state.hold = 0; requestRender(); } } });
+
+  // ---------- 按钮与键盘 ----------
+  function togglePause() {
+    state.paused = !state.paused;
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+    state.lastT = 0;
+    if (!state.paused) schedule(); else requestRender();
+  }
+  function resetAll() {
+    state.speed = DEFAULTS.speed; state.size = DEFAULTS.size; state.hue = DEFAULTS.hue;
+    speedEl.value = state.speed; sizeEl.value = state.size; hueEl.value = state.hue;
+    state.pal = 0; state.tmx = 0.25; state.tmy = 0.1; state.mx = 0.25; state.my = 0.1; state.hold = 0; state.thold = 0;
+    state.time = reduceMotion || SHOT ? 9.5 : 0; state.paused = false; state.lastT = 0;
+    toggleBtn.textContent = "暂停"; toggleBtn.setAttribute("aria-pressed", "false");
+    syncOutputs(); requestRender(); schedule();
+  }
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => { state.pal = (state.pal + 1) % 3; requestRender(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+    else { state.lastT = 0; if (animating()) schedule(); else requestRender(); }
+  });
+
+  // ---------- 启动 ----------
+  syncOutputs();
+  if (reduceMotion || SHOT) state.time = 9.5;
+  resize();
+  draw();
+  if (reduceMotion && !SHOT) {
+    toggleBtn.textContent = "静态模式";
+    toggleBtn.title = "系统开启了减少动态效果，已显示静帧；移动指针或调参仍会即时重绘";
+    stat.textContent = "已按「减少动态效果」降级为静帧";
+  } else if (!SHOT) {
+    schedule();
+  }
+})();
+</script>
+</body>
+</html>

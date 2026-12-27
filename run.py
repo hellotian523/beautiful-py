@@ -6,7 +6,6 @@ import argparse
 import functools
 import http.server
 import json
-import py_compile
 import subprocess
 import sys
 import webbrowser
@@ -15,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 GALLERY_JSON = ROOT / "gallery.json"
 
-BANNED_SNIPPETS = ("hm.baidu.com", "weidian.com", "pan.quark.cn", "mp.weixin.qq.com", "hide_buttom")
+sys.path.insert(0, str(ROOT))
 
 
 def load_gallery() -> dict:
@@ -25,25 +24,20 @@ def load_gallery() -> dict:
 
 
 def self_check() -> int:
+    from scripts.audit import audit
+
+    problems = audit(ROOT)
+    if problems:
+        print(f"✗ 自检发现 {len(problems)} 个问题：")
+        for p in problems:
+            print(f"  - {p}")
+        return 1
+
     data = load_gallery()
-    py_items = data.get("python", [])
-    web_items = data.get("web", [])
-
-    for item in py_items:
-        rel = item.get("rel") or item.get("path")
-        p = ROOT / rel
-        assert p.is_file(), f"Missing Python demo: {rel}"
-        py_compile.compile(str(p), doraise=True)
-
-    for item in web_items:
-        rel = item.get("url") or item.get("path")
-        p = ROOT / rel
-        assert p.is_file(), f"Missing Web demo: {rel}"
-        text = p.read_text(encoding="utf-8", errors="ignore")
-        for bad in BANNED_SNIPPETS:
-            assert bad not in text, f"Ad/tracker snippet '{bad}' still in {rel}"
-
-    print(f"OK: {len(py_items)} Python demos compiled, {len(web_items)} Web pages verified clean.")
+    print(
+        f"OK: {len(data.get('python', []))} Python demos compiled, "
+        f"{len(data.get('web', []))} Web pages verified clean, catalog in sync."
+    )
     return 0
 
 

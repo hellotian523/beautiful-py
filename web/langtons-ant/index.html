@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>朗顿蚂蚁 · Langton's Ant</title>
+<style>
+  :root { --bg:#070a14; --panel:rgba(12,18,36,.84); --line:rgba(147,197,253,.24); --txt:#eef6ff; --muted:#93a7c4; --accent:#60a5fa; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(840px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #93c5fd; min-width: 46px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 50px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(30,52,92,.72); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #06203f; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="朗顿蚂蚁元胞自动机：一只按规则左右转向的蚂蚁在网格上留下彩色轨迹，点击可把它放到任意位置"></canvas>
+<header class="hud">
+  <h1>朗顿蚂蚁</h1>
+  <p>图灵机式元胞自动机 · 点击 / 拖动把蚂蚁放到新位置 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>每帧步数</span><input id="speed" type="range" min="1" max="300" step="1" value="24" /><output id="speedOut">24</output></label>
+    <label class="ctl"><span>格子尺寸</span><input id="cell" type="range" min="3" max="10" step="1" value="6" /><output id="cellOut">6px</output></label>
+    <div class="row" style="flex:0 0 auto; gap:6px" role="group" aria-label="转向规则">
+      <button type="button" data-rule="RL" aria-pressed="true">RL 经典</button>
+      <button type="button" data-rule="RRLL" aria-pressed="false">RRLL 高速</button>
+      <button type="button" data-rule="RLR" aria-pressed="false">RLR 三色</button>
+      <button type="button" data-rule="LLRR" aria-pressed="false">LLRR 织锦</button>
+    </div>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette" aria-pressed="false">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并预先走 12000 步（正好走出经典“高速公路”）
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  // 网格上限：201 × 151 ≈ 3 万格；格子再小也不增加单元数量
+  const GW = 201, GH = 151, N = GW * GH;
+  const grid = new Uint8Array(N);
+  let rule = "RL", speed = 24, cellPx = 6, paletteIdx = 0;
+  let paused = reduceMotion, userPaused = false;
+  let antX = (GW >> 1), antY = (GH >> 1), dir = 0; // 0 上 1 右 2 下 3 左
+  let steps = 0, W = 1280, H = 760, dirty = true;
+
+  // 四套配色：索引 0 是未访问底色，其余依次对应状态 1..7
+  const PALETTES = [
+    ["#0a1024", "#38bdf8", "#fbbf24", "#f472b6", "#a78bfa", "#34d399", "#fb7185", "#e2e8f0"],
+    ["#0d0812", "#f97316", "#fde047", "#e11d48", "#a855f7", "#22d3ee", "#84cc16", "#fef3c7"],
+    ["#06110d", "#10b981", "#a3e635", "#facc15", "#fb923c", "#f43f5e", "#e879f9", "#f0fdf4"],
+    ["#0b0b0f", "#e2e8f0", "#94a3b8", "#60a5fa", "#c084fc", "#f472b6", "#fb7185", "#fde68a"]
+  ];
+  const rgbCache = PALETTES.map(p => p.map(hex => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]));
+
+  const off = document.createElement("canvas"); off.width = GW; off.height = GH;
+  const octx = off.getContext("2d");
+  const img = octx.createImageData(GW, GH);
+  const pix = img.data;
+
+  function paintCell(x, y) {
+    const st = grid[y * GW + x] % 8, c = rgbCache[paletteIdx][st], p = (y * GW + x) * 4;
+    pix[p] = c[0]; pix[p + 1] = c[1]; pix[p + 2] = c[2]; pix[p + 3] = 255;
+  }
+  function repaintAll() {
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) paintCell(x, y);
+    octx.putImageData(img, 0, 0);
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2600000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    dirty = true; draw();
+  }
+
+  // 把网格按整数倍单元格像素居中绘制（最近邻，保持像素颗粒感）
+  function layout() {
+    const top = SHOT ? 16 : 74, bottom = SHOT ? 16 : (document.querySelector(".panel")?.offsetHeight || 110) + 20;
+    const availH = Math.max(80, H - top - bottom), availW = W - 24;
+    const fit = Math.min(availW / GW, availH / GH);          // 格子尺寸 10 时恰好铺满可用区域
+    const s = SHOT ? Math.max(1, Math.floor(fit)) : Math.max(1, fit * cellPx / 10);   // 截图模式取整数倍铺满画面
+    return { s, ox: Math.round((W - GW * s) / 2), oy: Math.round(top + (availH - GH * s) / 2) };
+  }
+
+  function draw() {
+    if (!dirty) return;
+    dirty = false;
+    octx.putImageData(img, 0, 0);
+    ctx.fillStyle = "#070a14"; ctx.fillRect(0, 0, W, H);
+    const { s, ox, oy } = layout();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, ox, oy, GW * s, GH * s);
+    // 蚂蚁本体
+    const ax = ox + (antX + 0.5) * s, ay = oy + (antY + 0.5) * s, r = Math.max(2.5, s * 0.62);
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(dir * Math.PI / 2);
+    ctx.fillStyle = "#ffffff"; ctx.shadowColor = "#fef08a"; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.35); ctx.lineTo(r, r); ctx.lineTo(0, r * 0.45); ctx.lineTo(-r, r); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  const TURNS = { R: 1, L: -1, U: 2, N: 0 };
+  function step() {
+    const s = grid[antY * GW + antX], n = rule.length;
+    const ch = rule[s % n];
+    if (ch === "R") dir = (dir + 1) & 3; else if (ch === "L") dir = (dir + 3) & 3; else if (ch === "U") dir = (dir + 2) & 3;
+    grid[antY * GW + antX] = (s + 1) % n;
+    paintCell(antX, antY);
+    if (dir === 0) antY = (antY + GH - 1) % GH; else if (dir === 1) antX = (antX + 1) % GW; else if (dir === 2) antY = (antY + 1) % GH; else antX = (antX + GW - 1) % GW;
+    steps++;
+  }
+
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      const n = Math.min(speed, Math.max(1, Math.round(speed * dt * 60)));
+      for (let i = 0; i < n; i++) step();
+      dirty = true;
+    }
+    draw();
+    document.getElementById("stat").textContent = `规则 ${rule} · 第 ${steps.toLocaleString()} 步 · 网格 ${GW}×${GH}`;
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：点击 / 拖动把蚂蚁放到指针所在格
+  function placeAnt(e) {
+    const r = canvas.getBoundingClientRect();
+    const { s, ox, oy } = layout();
+    const cx = ((e.clientX - r.left) * (W / r.width) - ox) / s, cy = ((e.clientY - r.top) * (H / r.height) - oy) / s;
+    if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) return;
+    antX = cx | 0; antY = cy | 0; dirty = true;
+  }
+  let dragging = false;
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); placeAnt(e); if (paused) draw(); });
+  canvas.addEventListener("pointermove", (e) => { if (dragging) { placeAnt(e); if (paused) draw(); } });
+  const stop = () => { dragging = false; };
+  canvas.addEventListener("pointerup", stop); canvas.addEventListener("pointercancel", stop);
+
+  // 控件
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("speedOut").textContent = speed; $("cellOut").textContent = cellPx + "px";
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  function reset() {
+    grid.fill(0); antX = (GW >> 1); antY = (GH >> 1); dir = 0; steps = 0;
+    repaintAll(); dirty = true; draw();
+  }
+  document.querySelectorAll("button[data-rule]").forEach(b => b.addEventListener("click", () => {
+    rule = b.dataset.rule;
+    document.querySelectorAll("button[data-rule]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    reset();
+  }));
+  $("speed").addEventListener("input", (e) => { speed = +e.target.value; sync(); });
+  $("cell").addEventListener("input", (e) => { cellPx = +e.target.value; sync(); dirty = true; draw(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; dirty = true; sync(); });
+  $("reset").addEventListener("click", reset);
+  $("palette").addEventListener("click", () => { paletteIdx = (paletteIdx + 1) % PALETTES.length; repaintAll(); dirty = true; draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") reset();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  repaintAll();
+  if (SHOT) { for (let i = 0; i < 12000; i++) step(); repaintAll(); }
+  resize(); sync(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

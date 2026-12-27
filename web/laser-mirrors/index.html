@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>激光镜阵 · Laser Mirrors</title>
+<style>
+  :root { --bg:#04070d; --panel:rgba(10,18,30,.86); --line:rgba(120,200,255,.26); --txt:#eaf6ff; --muted:#8fb3cc; --accent:#5ee7ff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.8); letter-spacing: .02em; }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(880px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 38px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(18,44,66,.75); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #03202b; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="激光镜阵：点击格子循环放置 / 与 \ 反射镜，把边缘发射器射出的激光引向并点亮全部水晶"></canvas>
+<header class="hud">
+  <h1>激光镜阵</h1>
+  <p>点击或拖动格子切换反射镜（空 → / → \ → 空）· 空格暂停 · R 重置 · N 新谜题 · C 清空镜子 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>网格列数</span><input id="cols" type="range" min="8" max="20" step="1" value="14" /><output id="colsOut">14</output></label>
+    <label class="ctl"><span>光束速度</span><input id="speed" type="range" min="3" max="40" step="1" value="16" /><output id="speedOut">1.6×</output></label>
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置谜题</button>
+    <button type="button" id="fresh">新谜题</button>
+    <button type="button" id="clear">清空镜子</button>
+    <button type="button" id="palette">切换配色</button>
+  </div>
+  <div class="row"><span id="stat" style="color:var(--muted);font-size:12px"></span></div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并直接摆好一组可点亮水晶的镜阵
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const MIRROR_SLASH = 1, MIRROR_BACK = 2;     // “/” 与 “\”
+  const PALETTES = [
+    { name: "冰蓝", bg0: "#07131f", bg1: "#020509", cellA: "#0a1a29", cellB: "#0c2133", grid: "rgba(120,200,255,0.10)", frame: "rgba(120,200,255,0.35)",
+      mirror: "#bdefff", beam: [110, 232, 255], core: [235, 252, 255], glow: [60, 170, 255], tint: [60, 170, 255] },
+    { name: "翠金", bg0: "#0a130d", bg1: "#030604", cellA: "#0e1c13", cellB: "#12241a", grid: "rgba(150,230,170,0.10)", frame: "rgba(150,230,170,0.35)",
+      mirror: "#d8ffd0", beam: [120, 255, 170], core: [240, 255, 236], glow: [250, 204, 90], tint: [90, 220, 140] },
+    { name: "品红", bg0: "#150a1a", bg1: "#06030a", cellA: "#1e1029", cellB: "#261537", grid: "rgba(255,150,240,0.10)", frame: "rgba(255,150,240,0.35)",
+      mirror: "#ffd6f4", beam: [255, 120, 220], core: [255, 240, 252], glow: [150, 110, 255], tint: [230, 110, 230] },
+    { name: "琥珀", bg0: "#191107", bg1: "#080502", cellA: "#251a0c", cellB: "#2e2010", grid: "rgba(255,210,130,0.10)", frame: "rgba(255,210,130,0.35)",
+      mirror: "#ffe9bd", beam: [255, 190, 90], core: [255, 246, 224], glow: [255, 110, 60], tint: [255, 170, 80] }
+  ];
+  const CRYSTAL_GOAL = 3;
+
+  let W = 0, H = 0, dpr = 1;
+  let cols = 14, rows = 9, cell = 40, ox = 0, oy = 0;
+  let cells = new Uint8Array(0);
+  let crystals = [], emitters = [], solution = [];
+  let beams = [], maxLen = 1, litCount = 0, totalBounces = 0;
+  let progress = 0, solvedAt = 0;
+  let seed = 20240607;
+  let paused = reduceMotion, userPaused = reduceMotion, paletteIdx = 0, speedCells = 16;
+  let hover = -1, drag = null, last = 0, statTick = 0, dragPaint = 0;
+
+  // ---------- 小工具 ----------
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const idx = (x, y) => y * cols + x;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
+  const crystalAt = (x, y) => crystals.findIndex((c) => c.x === x && c.y === y);
+  const emitterAt = (x, y) => emitters.some((e) => e.x === x && e.y === y);
+
+  // ---------- 布局计算 ----------
+  function computeLayout() {
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(dpr, Math.sqrt(2600000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * dpr)); H = Math.max(1, Math.round(h * dpr));
+    canvas.width = W; canvas.height = H;
+    const newRows = clamp(Math.round(cols * h / Math.max(1, w)), 6, 16);
+    cell = Math.min(w / cols, h / newRows);
+    ox = (w - cols * cell) / 2; oy = (h - newRows * cell) / 2;
+    const changed = newRows !== rows || cells.length !== cols * newRows;
+    rows = newRows;
+    return changed;
+  }
+
+  // ---------- 谜题生成：先保证存在一条“发射器 → 若干镜子 → 水晶”的路径，再打乱成谜题 ----------
+  function walkDir(vx, vy, type) {
+    // “/”：(dx,dy) → (dy,-dx)    “\”：(dx,dy) → (-dy,dx)
+    return type === MIRROR_SLASH ? [vy, -vx] : [-vy, vx];
+  }
+
+  function buildLayout(newSeed) {
+    seed = (newSeed >>> 0) || 1;
+    const rnd = mulberry32(seed);
+    cells = new Uint8Array(cols * rows);
+    crystals = []; emitters = []; solution = [];
+    const occ = new Uint8Array(cols * rows);
+    let guard = 0;
+    while (crystals.length < CRYSTAL_GOAL && guard++ < 500) {
+      const side = Math.floor(rnd() * 4);
+      let ex, ey, dx, dy;
+      if (side === 0) { ex = 1 + Math.floor(rnd() * (cols - 2)); ey = 0; dx = 0; dy = 1; }
+      else if (side === 1) { ex = cols - 1; ey = 1 + Math.floor(rnd() * (rows - 2)); dx = -1; dy = 0; }
+      else if (side === 2) { ex = 1 + Math.floor(rnd() * (cols - 2)); ey = rows - 1; dx = 0; dy = -1; }
+      else { ex = 0; ey = 1 + Math.floor(rnd() * (rows - 2)); dx = 1; dy = 0; }
+      if (!inside(ex + dx, ey + dy) || occ[idx(ex, ey)]) continue;
+
+      const wantBounces = 3 + Math.floor(rnd() * 3);
+      const path = [[ex, ey]];
+      const mirrors = [];
+      let x = ex + dx, y = ey + dy, vx = dx, vy = dy;
+      let bounces = 0, since = 0, ok = true, placed = false;
+      while (path.length < 90) {
+        if (!inside(x, y) || occ[idx(x, y)]) { ok = false; break; }
+        path.push([x, y]);
+        // 水晶：已经转过足够的弯，并且离上一面镜子至少两格
+        if (bounces >= wantBounces && since >= 2 && rnd() < 0.42) { placed = true; break; }
+        // 镜子：至少隔一格，转弯后仍留在网格内
+        if (bounces < wantBounces && since >= 2 && rnd() < 0.36) {
+          const type = rnd() < 0.5 ? MIRROR_SLASH : MIRROR_BACK;
+          const [nvx, nvy] = walkDir(vx, vy, type);
+          if (inside(x + nvx, y + nvy) && !occ[idx(x + nvx, y + nvy)]) {
+            mirrors.push({ x, y, type });
+            vx = nvx; vy = nvy; bounces++; since = 0;
+            x += vx; y += vy;
+            continue;
+          }
+        }
+        x += vx; y += vy; since++;
+      }
+      if (!ok || !placed || path.length < 6 || mirrors.length < 3) continue;
+      // 落位：标记占用，避免下一个发射器的路径穿过它
+      for (const [px, py] of path) occ[idx(px, py)] = 1;
+      emitters.push({ x: ex, y: ey, dx, dy });
+      for (const m of mirrors) solution.push(m);
+      crystals.push({ x, y, lit: false });
+    }
+    // 打乱：一部分镜子保留正确朝向，一部分转错，一部分拿走；再放一些迷惑用的多余镜子
+    const protectedCell = new Uint8Array(cols * rows);
+    emitters.forEach((e) => { protectedCell[idx(e.x, e.y)] = 1; });
+    crystals.forEach((c) => { protectedCell[idx(c.x, c.y)] = 1; });
+    for (const m of solution) {
+      protectedCell[idx(m.x, m.y)] = 1;
+      const r = rnd();
+      if (r < 0.42) cells[idx(m.x, m.y)] = m.type;
+      else if (r < 0.64) cells[idx(m.x, m.y)] = m.type === MIRROR_SLASH ? MIRROR_BACK : MIRROR_SLASH;
+    }
+    const decoys = 4 + Math.floor(rnd() * 5);
+    for (let k = 0, tries = 0; k < decoys && tries < 120; tries++) {
+      const x = Math.floor(rnd() * cols), y = Math.floor(rnd() * rows);
+      if (protectedCell[idx(x, y)] || cells[idx(x, y)]) continue;
+      cells[idx(x, y)] = rnd() < 0.5 ? MIRROR_SLASH : MIRROR_BACK;
+      k++;
+    }
+    retrace(); progress = 0; solvedAt = 0;
+  }
+
+  // ---------- 光束追踪 ----------
+  function retrace() {
+    beams = []; maxLen = 1;
+    const lit = crystals.map(() => false);
+    let bounces = 0;
+    for (const em of emitters) {
+      const pts = [{ x: em.x + 0.5 - em.dx * 0.62, y: em.y + 0.5 - em.dy * 0.62 }, { x: em.x + 0.5, y: em.y + 0.5 }];
+      let x = em.x + em.dx, y = em.y + em.dy, dx = em.dx, dy = em.dy;
+      for (let step = 0; step < cols * rows * 2; step++) {
+        if (!inside(x, y)) { pts.push({ x: x + 0.5, y: y + 0.5 }); break; }
+        const t = cells[idx(x, y)];
+        const ci = crystalAt(x, y);
+        pts.push({ x: x + 0.5, y: y + 0.5 });
+        if (t === MIRROR_SLASH || t === MIRROR_BACK) {
+          const [nx, ny] = walkDir(dx, dy, t);
+          dx = nx; dy = ny; bounces++;
+          x += dx; y += dy;
+          continue;
+        }
+        if (ci !== -1) { lit[ci] = true; break; }
+        x += dx; y += dy;
+      }
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      beams.push({ pts, len, colorIdx: beams.length });
+      if (len > maxLen) maxLen = len;
+    }
+    crystals.forEach((c, i) => { c.lit = lit[i]; });
+    litCount = crystals.filter((c) => c.lit).length;
+    totalBounces = bounces;
+  }
+
+  // ---------- 绘制 ----------
+  function draw() {
+    const P = PALETTES[paletteIdx];
+    const cw = W / dpr, ch = H / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // 背景
+    const bgGrad = ctx.createRadialGradient(cw * 0.5, ch * 0.42, 0, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.75);
+    bgGrad.addColorStop(0, P.bg0); bgGrad.addColorStop(1, P.bg1);
+    ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, cw, ch);
+
+    const solved = crystals.length > 0 && litCount === crystals.length;
+    const pulse = solved ? 0.82 + 0.18 * Math.sin(performance.now() / 320) : 0;
+
+    // 底板与网格
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.fillStyle = P.cellA;
+    roundRect(-12, -12, cols * cell + 24, rows * cell + 24, 18); ctx.fill();
+    ctx.strokeStyle = P.frame; ctx.lineWidth = 1.2; ctx.stroke();
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      if ((x + y) % 2 === 0) { ctx.fillStyle = P.cellB; ctx.fillRect(x * cell + 1.5, y * cell + 1.5, cell - 3, cell - 3); }
+    }
+    ctx.strokeStyle = P.grid; ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    for (let x = 1; x < cols; x++) { ctx.moveTo(x * cell, 0); ctx.lineTo(x * cell, rows * cell); }
+    for (let y = 1; y < rows; y++) { ctx.moveTo(0, y * cell); ctx.lineTo(cols * cell, y * cell); }
+    ctx.stroke();
+    if (hover >= 0 && !SHOT) {
+      const hx = hover % cols, hy = Math.floor(hover / cols);
+      if (!crystalAt(hx, hy) && !emitterAt(hx, hy)) {
+        ctx.fillStyle = rgba(P.tint, 0.10);
+        ctx.fillRect(hx * cell + 2, hy * cell + 2, cell - 4, cell - 4);
+        ctx.strokeStyle = rgba(P.tint, 0.55); ctx.lineWidth = 1.2; ctx.strokeRect(hx * cell + 2, hy * cell + 2, cell - 4, cell - 4);
+      }
+    }
+    ctx.restore();
+
+    // 方格坐标 → 画布坐标
+    const gx = (v) => ox + v * cell, gy = (v) => oy + v * cell;
+
+    // 光束（加法混合叠三层：外晕、中层、白芯）
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const b of beams) {
+      if (!b.pts.length) continue;
+      // 沿折线截取到 progress（单位：格）
+      let remain = SHOT ? 1e9 : progress;
+      const stroked = [[b.pts[0]]];
+      for (let i = 1; i < b.pts.length && remain > 0; i++) {
+        const p = b.pts[i - 1], q = b.pts[i];
+        const segLen = Math.hypot(q.x - p.x, q.y - p.y) || 1e-6;
+        if (remain >= segLen) { stroked[stroked.length - 1].push(q); remain -= segLen; }
+        else {
+          const t = remain / segLen;
+          const e = { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, head: true };
+          stroked[stroked.length - 1].push(e);
+          stroked.push([e]);                      // 光束头部标记，下一帧从这里继续
+          remain = 0;
+        }
+      }
+      const fullPts = b.pts;
+      const cut = stroked[0];
+      const head = cut[cut.length - 1];
+      const path = (pts) => {
+        ctx.beginPath();
+        ctx.moveTo(gx(pts[0].x), gy(pts[0].y));
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(gx(pts[i].x), gy(pts[i].y));
+        ctx.stroke();
+      };
+      ctx.strokeStyle = rgba(P.glow, 0.10); ctx.lineWidth = cell * 0.62; path(cut);
+      ctx.strokeStyle = rgba(P.beam, 0.30); ctx.lineWidth = cell * 0.24; path(cut);
+      ctx.strokeStyle = rgba(P.core, 0.92); ctx.lineWidth = Math.max(1.6, cell * 0.075); path(cut);
+      if (head && cut.length < fullPts.length) {
+        const hg = ctx.createRadialGradient(gx(head.x), gy(head.y), 0, gx(head.x), gy(head.y), cell * 0.95);
+        hg.addColorStop(0, rgba(P.core, 0.95)); hg.addColorStop(0.35, rgba(P.beam, 0.55)); hg.addColorStop(1, rgba(P.beam, 0));
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(gx(head.x), gy(head.y), cell * 0.95, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 反射镜
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const t = cells[idx(x, y)];
+      if (!t) continue;
+      const cx = gx(x + 0.5), cy = gy(y + 0.5), r = cell * 0.30, w = Math.max(3, cell * 0.11);
+      const a = t === MIRROR_SLASH ? -Math.PI / 4 : Math.PI / 4;
+      ctx.save();
+      ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      roundRect(-r + 2, -w / 2 + 3, r * 2, w, w / 2); ctx.fill();
+      const mg = ctx.createLinearGradient(0, -w / 2, 0, w / 2);
+      mg.addColorStop(0, P.mirror); mg.addColorStop(1, rgba(P.glow, 0.9));
+      ctx.fillStyle = mg;
+      roundRect(-r, -w / 2, r * 2, w, w / 2); ctx.fill();
+      ctx.restore();
+      // 两端小圆点，强调镜面朝向
+      ctx.fillStyle = rgba(P.core, 0.9);
+      const sx = Math.cos(a) * r, sy = Math.sin(a) * r;
+      ctx.beginPath(); ctx.arc(cx - sx, cy - sy, Math.max(1.4, cell * 0.035), 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + sx, cy + sy, Math.max(1.4, cell * 0.035), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 水晶
+    for (const c of crystals) {
+      const cx = gx(c.x + 0.5), cy = gy(c.y + 0.5), r = cell * 0.27 * (c.lit ? 1 + 0.06 * Math.sin(performance.now() / 260) : 1);
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (c.lit) {
+        ctx.globalCompositeOperation = "lighter";
+        const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, cell * 0.95);
+        gg.addColorStop(0, rgba(P.beam, 0.55 + (solved ? 0.25 * pulse : 0))); gg.addColorStop(1, rgba(P.beam, 0));
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, cell * 0.95, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = "source-over";
+      }
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath(); ctx.rect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+      if (c.lit) {
+        const cg = ctx.createLinearGradient(-r, -r, r, r);
+        cg.addColorStop(0, rgba(P.core, 1)); cg.addColorStop(1, rgba(P.beam, 0.95));
+        ctx.fillStyle = cg; ctx.fill();
+        ctx.strokeStyle = rgba(P.core, 0.95);
+      } else {
+        ctx.fillStyle = "rgba(10,22,36,0.75)"; ctx.fill();
+        ctx.strokeStyle = rgba(P.mirror, 0.5);
+      }
+      ctx.lineWidth = Math.max(1.4, cell * 0.045); ctx.stroke();
+      ctx.rotate(-Math.PI / 4);
+      ctx.beginPath(); ctx.moveTo(-r * 0.5, 0); ctx.lineTo(0, -r * 0.5); ctx.lineTo(r * 0.5, 0); ctx.lineTo(0, r * 0.5); ctx.closePath();
+      ctx.strokeStyle = c.lit ? rgba(P.core, 0.8) : rgba(P.mirror, 0.35); ctx.lineWidth = Math.max(1, cell * 0.03); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 发射器（在格子边缘的圆角方块 + 朝内的短炮口）
+    for (const em of emitters) {
+      const cx = gx(em.x + 0.5), cy = gy(em.y + 0.5), s = cell * 0.34;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (!paused || SHOT) {
+        ctx.globalCompositeOperation = "lighter";
+        const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, cell * 0.8);
+        gg.addColorStop(0, rgba(P.beam, 0.5)); gg.addColorStop(1, rgba(P.beam, 0));
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, cell * 0.8, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = "source-over";
+      }
+      ctx.fillStyle = "#0b1622"; ctx.strokeStyle = P.mirror; ctx.lineWidth = Math.max(1.5, cell * 0.05);
+      roundRect(-s, -s, s * 2, s * 2, s * 0.45); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = rgba(P.core, 0.95);
+      ctx.beginPath();
+      const px = em.dx, py = em.dy;
+      ctx.arc(px * s * 0.35, py * s * 0.35, s * 0.36, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = rgba(P.beam, 0.9); ctx.lineWidth = Math.max(2, cell * 0.08); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(px * s * 0.7, py * s * 0.7); ctx.lineTo(px * s * 1.45, py * s * 1.45); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 全部点亮：在网格中央叠一圈柔和的胜利光环
+    if (solved) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const c0 = gx(cols / 2), c1 = gy(rows / 2);
+      const gg = ctx.createRadialGradient(c0, c1, 0, c0, c1, Math.max(cols, rows) * cell * 0.55);
+      gg.addColorStop(0, rgba(P.beam, 0.10 * pulse)); gg.addColorStop(1, rgba(P.beam, 0));
+      ctx.fillStyle = gg; ctx.fillRect(ox, oy, cols * cell, rows * cell);
+      ctx.restore();
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  // ---------- 主循环 ----------
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      const before = progress;
+      progress += dt * speedCells;
+      if (before < maxLen && progress >= maxLen && crystals.length && litCount === crystals.length && !solvedAt) {
+        solvedAt = now;
+        document.getElementById("stat").textContent = `全部 ${crystals.length} 颗水晶已点亮！按 N 换一个新谜题`;
+      }
+    }
+    draw();
+    if (now - statTick > 220) {
+      statTick = now;
+      if (!(paused && solvedAt)) {
+        document.getElementById("stat").textContent = `已点亮水晶 ${litCount} / ${crystals.length} · 反射 ${totalBounces} 次 · 谜题 #${seed.toString(16).toUpperCase()}`;
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 交互 ----------
+  function cellFromEvent(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = ((e.clientX - r.left) - ox) / cell, y = ((e.clientY - r.top) - oy) / cell;
+    if (x < 0 || y < 0 || x >= cols || y >= rows) return -1;
+    return Math.floor(y) * cols + Math.floor(x);
+  }
+  function editableAt(i) {
+    if (i < 0) return false;
+    const x = i % cols, y = Math.floor(i / cols);
+    return crystalAt(x, y) === -1 && !emitterAt(x, y);
+  }
+  function applyPaint(i, value) {
+    if (!editableAt(i)) return false;
+    if (cells[i] === value) return false;
+    cells[i] = value; return true;
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    const i = cellFromEvent(e);
+    if (!editableAt(i)) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    dragPaint = (cells[i] + 1) % 3;           // 空 → / → \ → 空
+    drag = { id: e.pointerId, last: i };
+    applyPaint(i, dragPaint); progress = 0; solvedAt = 0; retrace();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const i = cellFromEvent(e);
+    if (drag && e.pointerId === drag.id) {
+      if (i >= 0 && i !== drag.last) {
+        drag.last = i;
+        if (applyPaint(i, dragPaint)) { progress = 0; solvedAt = 0; retrace(); }
+      }
+      return;
+    }
+    hover = i;
+  });
+  const endDrag = (e) => { if (drag && (!e || e.pointerId === drag.id)) drag = null; };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener("pointerleave", () => { hover = -1; });
+
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("colsOut").textContent = cols; $("speedOut").textContent = (speedCells / 10).toFixed(1) + "×";
+    toggleBtn.textContent = paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  function resetPuzzle() { buildLayout(seed); progress = 0; }
+  function newPuzzle() { buildLayout((Math.random() * 0xffffffff) >>> 0); progress = 0; }
+  function clearMirrors() {
+    for (let i = 0; i < cells.length; i++) cells[i] = 0;
+    retrace(); progress = 0; solvedAt = 0;
+  }
+  $("cols").addEventListener("input", (e) => {
+    cols = +e.target.value;
+    computeLayout();
+    buildLayout(seed); progress = 0; solvedAt = 0; sync();
+  });
+  $("speed").addEventListener("input", (e) => { speedCells = +e.target.value; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", resetPuzzle);
+  $("fresh").addEventListener("click", newPuzzle);
+  $("clear").addEventListener("click", clearMirrors);
+  $("palette").addEventListener("click", () => { paletteIdx = (paletteIdx + 1) % PALETTES.length; });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") resetPuzzle();
+    else if (e.key === "n" || e.key === "N") newPuzzle();
+    else if (e.key === "c" || e.key === "C") clearMirrors();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const changed = computeLayout();
+      if (changed) { buildLayout(seed); progress = 0; }
+      retrace();
+    }, 120);
+  });
+
+  // ---------- 启动 ----------
+  computeLayout();
+  if (SHOT) {
+    // 截图模式：固定一个构图好看的种子，摆出正确答案并让光束全部点亮
+    cols = 14; computeLayout();
+    buildLayout(0x1a5e2f);
+    cells.fill(0);
+    for (const m of solution) cells[idx(m.x, m.y)] = m.type;
+    retrace(); progress = 1e9; paused = true; sync();
+  } else {
+    buildLayout((Math.random() * 0xffffffff) >>> 0);
+    sync();
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

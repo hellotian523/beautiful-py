@@ -29,24 +29,26 @@ SOFTWARE.
 const promoPopup = document.getElementsByClassName('promo')[0];
 const promoPopupClose = document.getElementsByClassName('promo-close')[0];
 
-if (isMobile()) {
+// 本仓库的 index.html 已移除作者的应用推广弹窗（promo），这里对可选元素做空值保护，
+// 避免缺少元素时整段脚本在这里抛错、导致后面的流体模拟无法初始化。
+if (isMobile() && promoPopup) {
     setTimeout(() => {
         promoPopup.style.display = 'table';
     }, 20000);
 }
 
-promoPopupClose.addEventListener('click', e => {
+promoPopupClose?.addEventListener('click', e => {
     promoPopup.style.display = 'none';
 });
 
 const appleLink = document.getElementById('apple_link');
-appleLink.addEventListener('click', e => {
+appleLink?.addEventListener('click', e => {
     ga('send', 'event', 'link promo', 'app');
     window.open('https://apps.apple.com/us/app/fluid-simulation/id1443124993');
 });
 
 const googleLink = document.getElementById('google_link');
-googleLink.addEventListener('click', e => {
+googleLink?.addEventListener('click', e => {
     ga('send', 'event', 'link promo', 'app');
     window.open('https://play.google.com/store/apps/details?id=games.paveldogreat.fluidsimfree');
 });

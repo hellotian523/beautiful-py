@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>极坐标万花筒：镜像晶格 · Polar Kaleidoscope</title>
+<style>
+  :root { --bg:#06060c; --panel:rgba(14,14,28,.84); --line:rgba(180,190,255,.24); --txt:#f1f3ff; --muted:#a2a9cc; --accent:#7dd3fc; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.85); letter-spacing: .02em; }
+  .hud p { color: #ccd3f2; font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.95); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 150px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 36px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(32,38,72,.78); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #06202e; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .fallback { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px; background: #07070f; }
+  .fallback[hidden] { display: none; }
+  .fallback img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; }
+  .fb-card { position: relative; max-width: 460px; background: rgba(11,12,24,.9); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: grid; gap: 8px; }
+  .fb-card h2 { font-size: 18px; }
+  .fb-card p { color: var(--muted); font-size: 13.5px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="极坐标万花筒：画面按极坐标折叠成多重镜像对称的花窗晶格，同心环与花瓣纹路随时间缓慢旋转流动；移动指针可移动花心，按住会收紧扭转"></canvas>
+<div class="fallback" id="fallback" hidden>
+  <img id="fallbackImg" src="../../assets/previews/polar_kaleidoscope.jpg" alt="极坐标万花筒作品的静态海报" />
+  <div class="fb-card">
+    <h2>WebGL 没能启动</h2>
+    <p id="fbReason">当前浏览器或设备暂时无法创建 WebGL 上下文，所以无法实时渲染这面着色器万花筒。</p>
+    <p>上面是作品的静态海报；换用支持 WebGL 的浏览器，或在浏览器设置里开启硬件加速后刷新，就能移动花心并调节瓣数与扭转。</p>
+  </div>
+</div>
+<header class="hud">
+  <h1>极坐标万花筒 · 镜像晶格</h1>
+  <p>移动 / 拖动指针移动花心 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>对称瓣数</span><input id="sides" type="range" min="2" max="18" step="1" value="8" /><output id="sidesOut">8</output></label>
+    <label class="ctl"><span>扭转</span><input id="twist" type="range" min="0" max="100" step="1" value="42" /><output id="twistOut">0.88</output></label>
+    <label class="ctl"><span>缩放</span><input id="zoom" type="range" min="55" max="230" step="1" value="115" /><output id="zoomOut">1.15</output></label>
+    <label class="ctl"><span>流动速度</span><input id="speed" type="range" min="0" max="200" step="2" value="100" /><output id="speedOut">1.00</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const SHOT = /[?&]shot=1/.test(location.search);
+  const FORCE_FB = /[?&]gl=0/.test(location.search);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (SHOT) document.body.classList.add("clean");
+
+  function showFallback(reason) {
+    document.getElementById("fallback").hidden = false;
+    if (reason) document.getElementById("fbReason").textContent = reason;
+    document.querySelector(".hud").hidden = true;
+    document.getElementById("panel").hidden = true;
+  }
+
+  const VS = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+  `;
+  const FS = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform vec2 uRes;
+    uniform float uTime;
+    uniform vec2 uMouse;
+    uniform float uHold;
+    uniform float uSides;
+    uniform float uTwist;
+    uniform float uZoom;
+    uniform float uPal;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                 mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+    }
+    float fbm(vec2 p) {
+      float s = 0.0, a = 0.5;
+      for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.07 + vec2(5.2, 1.3); a *= 0.5; }
+      return s;
+    }
+    // 四套配色：三条色带的循环调色板
+    vec3 pal(float t) {
+      vec3 a, b, c, d;
+      if (uPal < 0.5) { a = vec3(0.05, 0.06, 0.18); b = vec3(0.95, 0.22, 0.62); c = vec3(0.25, 0.9, 0.98); d = vec3(1.0, 0.92, 0.6); }
+      else if (uPal < 1.5) { a = vec3(0.04, 0.1, 0.08); b = vec3(0.1, 0.72, 0.42); c = vec3(0.98, 0.8, 0.25); d = vec3(1.0, 0.97, 0.85); }
+      else if (uPal < 2.5) { a = vec3(0.04, 0.05, 0.14); b = vec3(0.35, 0.4, 0.95); c = vec3(0.65, 0.88, 1.0); d = vec3(0.95, 0.8, 1.0); }
+      else { a = vec3(0.12, 0.03, 0.08); b = vec3(0.92, 0.3, 0.2); c = vec3(1.0, 0.68, 0.28); d = vec3(1.0, 0.95, 0.8); }
+      t = fract(t);
+      if (t < 0.33) return mix(a, b, smoothstep(0.0, 0.33, t));
+      if (t < 0.66) return mix(b, c, smoothstep(0.33, 0.66, t));
+      return mix(c, d, smoothstep(0.66, 1.0, t));
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy * 2.0 - uRes) / min(uRes.x, uRes.y);
+      float t = uTime;
+      float sides = floor(uSides + 0.5);
+      float seg = 6.2831853 / sides;
+
+      // 花心随指针移动（指针坐标已按画面比例换算）
+      vec2 center = uMouse * 0.55;
+      vec2 p = (uv - center) * uZoom;
+
+      float r = length(p);
+      float ang = atan(p.y, p.x);
+      // 极坐标折叠：先按瓣数取模，再对半镜像，得到镜像对称的基本扇区
+      ang = abs(mod(ang + seg * 0.5, seg) - seg * 0.5);
+      float held = 1.0 + 0.45 * uHold;
+      float twist = uTwist * (1.2 + 0.6 * sin(t * 0.21)) * held;
+      float a = ang + twist * (0.22 * sin(r * 2.2 - t * 0.3));
+
+      // 扇区内的坐标（x 沿径向、y 沿角向），用来织出花瓣与环带
+      vec2 q = vec2(cos(a), sin(a)) * r;
+      float n = fbm(q * 2.4 + vec2(t * 0.1, -t * 0.08));
+      float n2 = fbm(q * 5.1 - vec2(t * 0.06, 0.4));
+
+      // 花瓣：角向在扇区边界处自然镜像，径向叠加多倍频正弦
+      float petal = 0.5 + 0.5 * sin(a * 2.0 * (sides * 0.5) + 2.6 * n + t * 0.25);
+      float rings = 0.5 + 0.5 * sin(r * 11.0 - t * 1.15 + 2.2 * petal + twist * 2.0);
+      float lace = 0.5 + 0.5 * cos(r * 26.0 * (0.6 + 0.4 * n2) - t * 1.9 + petal * 5.0);
+
+      // 由环带、花瓣与噪声合成色相；再叠出细亮的金丝线
+      float hue = 0.58 * rings + 0.3 * petal + 0.25 * n + 0.12 * n2 + 0.25 * smoothstep(0.0, 0.35, r);
+      vec3 col = pal(hue) * (0.22 + 0.85 * rings * petal);
+      col += pal(hue + 0.18) * pow(lace, 9.0) * 0.85;
+      col += pal(0.92) * pow(rings, 14.0) * 0.55;
+
+      // 基本扇区的镜面折线处加密：在扇区边界（ang 接近 seg/2）与中轴（ang 接近 0）画出放射光线
+      float edge = smoothstep(0.0, 0.16, ang / seg);
+      col *= 0.55 + 0.45 * edge;
+      float spoke = 1.0 - smoothstep(0.0, 0.035, ang);
+      col += pal(0.85) * spoke * 0.35 * smoothstep(0.1, 0.5, r);
+
+      // 花心光芒与同心光晕
+      col += pal(0.8) * exp(-r * 5.5) * 0.8;
+      col += pal(0.6) * 0.1 * smoothstep(1.3, 0.2, r);
+
+      // 外围暗角与背景色
+      vec3 bg = pal(0.0) * 0.45;
+      float fade = smoothstep(1.55, 0.35, r);
+      col = mix(bg, col, fade);
+      col = col / (1.0 + col * 0.42);
+      col = pow(clamp(col, 0.0, 1.0), vec3(0.88));
+      vec2 v = vUv - 0.5;
+      col *= 1.0 - 0.42 * dot(v, v);
+      col += (hash21(gl_FragCoord.xy) - 0.5) * 0.012;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `;
+
+  // ---------- WebGL 初始化 ----------
+  let gl = null;
+  if (!FORCE_FB) {
+    try { gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "high-performance" }) || canvas.getContext("experimental-webgl"); } catch (e) { gl = null; }
+  }
+  if (!gl) { showFallback(); return; }
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader compile error");
+    return s;
+  }
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "program link error");
+  } catch (err) {
+    showFallback("着色器编译失败：" + (err && err.message ? err.message : "未知错误"));
+    return;
+  }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {};
+  ["uRes", "uTime", "uMouse", "uHold", "uSides", "uTwist", "uZoom", "uPal"].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+
+  // ---------- 状态 ----------
+  const DEFAULTS = { sides: 8, twist: 42, zoom: 115, speed: 100 };
+  const state = {
+    sides: DEFAULTS.sides, twist: DEFAULTS.twist, zoom: DEFAULTS.zoom, speed: DEFAULTS.speed, pal: 0,
+    mx: 0.06, my: 0.04, tmx: 0.06, tmy: 0.04, hold: 0, thold: 0,
+    paused: false, time: 0, dragging: false, lastT: 0,
+    scale: 1, dprCap: 1.5, frames: 0, acc: 0, fps: 0, w: 0, h: 0
+  };
+  const $ = (id) => document.getElementById(id);
+  const sidesEl = $("sides"), twistEl = $("twist"), zoomEl = $("zoom"), speedEl = $("speed");
+  const stat = $("stat"), toggleBtn = $("toggle"), panel = $("panel");
+
+  function syncOutputs() {
+    $("sidesOut").textContent = String(state.sides);
+    $("twistOut").textContent = (state.twist / 100 * 2.1).toFixed(2);
+    $("zoomOut").textContent = (state.zoom / 100).toFixed(2);
+    $("speedOut").textContent = (state.speed / 100).toFixed(2);
+  }
+  sidesEl.addEventListener("input", () => { state.sides = +sidesEl.value; syncOutputs(); requestRender(); });
+  twistEl.addEventListener("input", () => { state.twist = +twistEl.value; syncOutputs(); requestRender(); });
+  zoomEl.addEventListener("input", () => { state.zoom = +zoomEl.value; syncOutputs(); requestRender(); });
+  speedEl.addEventListener("input", () => { state.speed = +speedEl.value; syncOutputs(); requestRender(); });
+
+  function resize() {
+    const cssW = Math.max(1, canvas.clientWidth), cssH = Math.max(1, window.innerHeight || document.documentElement.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, state.dprCap);
+    const q = SHOT ? 1 : state.scale;
+    const w = Math.max(160, Math.round(cssW * dpr * q)), h = Math.max(120, Math.round(cssH * dpr * q));
+    if (w !== state.w || h !== state.h) {
+      state.w = w; state.h = h; canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h);
+    }
+  }
+  window.addEventListener("resize", () => { resize(); requestRender(); });
+
+  function draw() {
+    resize();
+    const aspect = state.w / Math.max(1, state.h);
+    gl.uniform2f(U.uRes, state.w, state.h);
+    gl.uniform1f(U.uTime, SHOT ? 6.8 : state.time);
+    gl.uniform2f(U.uMouse, state.mx * aspect, state.my);
+    gl.uniform1f(U.uHold, state.hold);
+    gl.uniform1f(U.uSides, state.sides);
+    gl.uniform1f(U.uTwist, state.twist / 100 * 2.1);
+    gl.uniform1f(U.uZoom, state.zoom / 100);
+    gl.uniform1f(U.uPal, state.pal);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  let rafId = 0, pending = false;
+  const animating = () => !state.paused && !reduceMotion && !document.hidden && !SHOT;
+  function requestRender() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; draw(); });
+  }
+  function frame(now) {
+    rafId = 0;
+    if (document.hidden) return;
+    const dt = state.lastT ? Math.min(0.05, (now - state.lastT) / 1000) : 0.016;
+    state.lastT = now;
+    if (animating()) {
+      state.time += dt * state.speed / 100;
+      const ease = 1 - Math.pow(0.0015, dt);
+      state.mx += (state.tmx - state.mx) * ease;
+      state.my += (state.tmy - state.my) * ease;
+      state.hold += (state.thold - state.hold) * Math.min(1, dt * 5);
+    }
+    draw();
+    state.frames++; state.acc += dt;
+    if (state.acc >= 0.5) {
+      state.fps = state.frames / state.acc; state.frames = 0; state.acc = 0;
+      if (!SHOT) {
+        if (state.fps < 26 && state.scale > 0.5) { state.scale = Math.max(0.5, state.scale * 0.86); resize(); }
+        else if (state.fps > 54 && state.scale < 1) { state.scale = Math.min(1, state.scale * 1.08); resize(); }
+        if (state.fps < 20 && state.dprCap > 1) state.dprCap = 1;
+      }
+      stat.textContent = state.fps.toFixed(0) + " fps · " + Math.round(state.scale * 100) + "%";
+    }
+    schedule();
+  }
+  function schedule() { if (!rafId && !document.hidden && !SHOT) rafId = requestAnimationFrame(frame); }
+
+  // ---------- 交互：移动花心 ----------
+  function pointerPos(e) {
+    if (SHOT) return;   // 截图模式下忽略无头浏览器误发的指针事件
+    const r = canvas.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    const y = 1 - ((e.clientY - r.top) / Math.max(1, r.height)) * 2;
+    const aspect = r.width / Math.max(1, r.height);
+    state.tmx = Math.max(-1.2, Math.min(1.2, x * aspect));
+    state.tmy = Math.max(-1, Math.min(1, y));
+    if (!animating()) { state.mx = state.tmx; state.my = state.tmy; }
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    pointerPos(e);
+    state.dragging = true; state.thold = 1;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (!animating()) { state.hold = 1; requestRender(); }
+  });
+  canvas.addEventListener("pointermove", (e) => { pointerPos(e); if (!animating()) requestRender(); });
+  function endPointer(e) {
+    state.dragging = false; state.thold = 0;
+    if (e && e.pointerId !== undefined) { try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ } }
+    if (!animating()) { state.hold = 0; requestRender(); }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", () => { if (!state.dragging) { state.thold = 0; if (!animating()) { state.hold = 0; requestRender(); } } });
+
+  // ---------- 按钮与键盘 ----------
+  function togglePause() {
+    state.paused = !state.paused;
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+    state.lastT = 0;
+    if (!state.paused) schedule(); else requestRender();
+  }
+  function resetAll() {
+    state.sides = DEFAULTS.sides; state.twist = DEFAULTS.twist; state.zoom = DEFAULTS.zoom; state.speed = DEFAULTS.speed;
+    sidesEl.value = state.sides; twistEl.value = state.twist; zoomEl.value = state.zoom; speedEl.value = state.speed;
+    state.pal = 0; state.tmx = 0.06; state.tmy = 0.04; state.mx = 0.06; state.my = 0.04; state.hold = 0; state.thold = 0;
+    state.time = reduceMotion || SHOT ? 6.8 : 0; state.paused = false; state.lastT = 0;
+    toggleBtn.textContent = "暂停"; toggleBtn.setAttribute("aria-pressed", "false");
+    syncOutputs(); requestRender(); schedule();
+  }
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => { state.pal = (state.pal + 1) % 4; requestRender(); });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+    else { state.lastT = 0; if (animating()) schedule(); else requestRender(); }
+  });
+
+  // ---------- 启动 ----------
+  syncOutputs();
+  if (reduceMotion || SHOT) state.time = 6.8;
+  resize();
+  draw();
+  if (reduceMotion && !SHOT) {
+    toggleBtn.textContent = "静态模式";
+    toggleBtn.title = "系统开启了减少动态效果，已显示静帧；移动指针或调参仍会即时重绘";
+    stat.textContent = "已按「减少动态效果」降级为静帧";
+  } else if (!SHOT) {
+    schedule();
+  }
+})();
+</script>
+</body>
+</html>

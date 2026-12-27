@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>珊瑚反应扩散 · Gray-Scott</title>
+<style>
+  :root { --bg:#050912; --panel:rgba(10,18,32,.82); --line:rgba(125,211,252,.22); --txt:#e2f1ff; --muted:#8aa4c0; --accent:#38bdf8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); letter-spacing: .02em; font-weight: 700; text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(760px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 190px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #7dd3fc; min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 60px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(30,58,95,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #04213a; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .hint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; color: rgba(226,241,255,.0); font-size: 13px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; border-radius: 14px; } .ctl { flex-basis: 100%; } button { padding: 5px 11px; } }
+  @media (prefers-reduced-motion: reduce) { .panel, button { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="反应扩散模拟：点击或拖动可向化学场中注入新的反应斑块"></canvas>
+<header class="hud">
+  <h1>珊瑚反应扩散</h1>
+  <p>Gray-Scott 灰-斯科特模型 · 点击 / 拖动注入斑块 · 空格暂停 · R 重置</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>喂养率 F</span><input id="feed" type="range" min="0.018" max="0.090" step="0.0005" value="0.0545" /><output id="feedOut">0.0545</output></label>
+    <label class="ctl"><span>清除率 K</span><input id="kill" type="range" min="0.045" max="0.070" step="0.0005" value="0.0620" /><output id="killOut">0.0620</output></label>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>演化速度</span><input id="speed" type="range" min="2" max="40" step="1" value="20" /><output id="speedOut">20×</output></label>
+    <div class="row" style="flex:0 0 auto; gap:6px">
+      <button type="button" data-preset="0.0545,0.0620" aria-pressed="true">珊瑚</button>
+      <button type="button" data-preset="0.0367,0.0649" aria-pressed="false">细胞分裂</button>
+      <button type="button" data-preset="0.0290,0.0570" aria-pressed="false">迷宫</button>
+      <button type="button" data-preset="0.0300,0.0620" aria-pressed="false">孤波</button>
+    </div>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="splash">随机播撒</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图 / 截图模式，隐藏界面并预演化一段
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  // 网格分辨率有上限：格子总数不超过 36000，保证手机也能跑满帧
+  const GW = 208, GH = 156, N = GW * GH;
+  const A = new Float32Array(N), B = new Float32Array(N), A2 = new Float32Array(N), B2 = new Float32Array(N);
+  // 显式欧拉 + 五点拉普拉斯：dt·DA ≤ 0.25 才稳定，取 0.22
+  const DA = 1.0, DB = 0.5, DT = 0.22;
+  let feed = 0.0545, kill = 0.062, speed = 20;
+  let paused = reduceMotion, userPaused = false, steps = 0, idleFrames = 0;
+
+  // 离屏画布：把 208×156 的反应格放大到屏幕
+  const sim = document.createElement("canvas");
+  sim.width = GW; sim.height = GH;
+  const sctx = sim.getContext("2d");
+  const img = sctx.createImageData(GW, GH);
+  const pix = img.data;
+  const LUT = new Uint8Array(1024 * 3); // B 浓度 → 颜色 查表
+  for (let i = 0; i < 1024; i++) {
+    const t = i / 1023;
+    // 深海蓝 → 青绿 → 暖橙 → 珊瑚白
+    const r = t < .45 ? 6 + t / .45 * 10 : t < .8 ? 16 + (t - .45) / .35 * 190 : 206 + (t - .8) / .2 * 46;
+    const g = t < .45 ? 14 + t / .45 * 96 : t < .8 ? 110 + (t - .45) / .35 * 88 : 198 + (t - .8) / .2 * 52;
+    const b = t < .45 ? 32 + t / .45 * 70 : t < .8 ? 102 - (t - .45) / .35 * 50 : 52 + (t - .8) / .2 * 180;
+    LUT[i * 3] = r; LUT[i * 3 + 1] = g; LUT[i * 3 + 2] = b;
+  }
+
+  function seed() {
+    A.fill(1); B.fill(0);
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+      const dx = (x - GW / 2) / 26, dy = (y - GH / 2) / 26;
+      if (dx * dx + dy * dy < 1) B[y * GW + x] = 0.9;
+    }
+    for (let k = 0; k < 9; k++) blob(26 + Math.random() * (GW - 52), 22 + Math.random() * (GH - 44), 4 + Math.random() * 4);
+    steps = 0; idleFrames = 0;
+  }
+  function blob(cx, cy, r) {
+    const r2 = r * r;
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(GH - 1, Math.ceil(cy + r)); y++)
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(GW - 1, Math.ceil(cx + r)); x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy <= r2) { const i = y * GW + x; B[i] = 0.95; A[i] = 0.35; }
+      }
+    idleFrames = 0;
+  }
+
+  function step() {
+    for (let y = 1; y < GH - 1; y++) {
+      let i = y * GW + 1;
+      for (let x = 1; x < GW - 1; x++, i++) {
+        const a = A[i], b = B[i];
+        const la = A[i - 1] + A[i + 1] + A[i - GW] + A[i + GW] - 4 * a;
+        const lb = B[i - 1] + B[i + 1] + B[i - GW] + B[i + GW] - 4 * b;
+        const abb = a * b * b;
+        let na = a + (DA * la - abb + feed * (1 - a)) * DT;
+        let nb = b + (DB * lb + abb - (kill + feed) * b) * DT;
+        A2[i] = na < 0 ? 0 : na > 1 ? 1 : na;
+        B2[i] = nb < 0 ? 0 : nb > 1 ? 1 : nb;
+      }
+    }
+    // 边界复制，避免黑边
+    for (let x = 0; x < GW; x++) { A2[x] = A2[x + GW]; A2[(GH - 1) * GW + x] = A2[(GH - 2) * GW + x]; B2[x] = B2[x + GW]; B2[(GH - 1) * GW + x] = B2[(GH - 2) * GW + x]; }
+    for (let y = 0; y < GH; y++) { const r = y * GW; A2[r] = A2[r + 1]; A2[r + GW - 1] = A2[r + GW - 2]; B2[r] = B2[r + 1]; B2[r + GW - 1] = B2[r + GW - 2]; }
+    A.set(A2); B.set(B2); steps++;
+  }
+
+  function paint() {
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+      let v = (B[i] - 0.08) / 0.30; if (v < 0) v = 0; if (v > 1) v = 1;
+      const c = (v * 1023) | 0, k = c * 3;
+      pix[p] = LUT[k]; pix[p + 1] = LUT[k + 1]; pix[p + 2] = LUT[k + 2]; pix[p + 3] = 255;
+    }
+    sctx.putImageData(img, 0, 0);
+  }
+
+  // 画布尺寸：DPR 上限 2，总像素上限 2.4M
+  let W = 0, H = 0;
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const budget = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * budget)); H = Math.max(1, Math.round(h * budget));
+    canvas.width = W; canvas.height = H;
+    paint(); draw();
+  }
+  function draw() {
+    ctx.fillStyle = "#050912"; ctx.fillRect(0, 0, W, H);
+    // 保持网格宽高比并铺满（cover）
+    const gw = GW, gh = GH, s = Math.max(W / gw, H / gh);
+    const dw = gw * s, dh = gh * s;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(sim, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+
+  let last = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    if (!paused) {
+      for (let k = 0; k < speed; k++) step();
+      paint();
+      if (idleFrames > 90) { draw(); } // 完全静止时不必每帧重绘整屏
+      idleFrames++;
+    }
+    if (!paused || idleFrames < 2) { draw(); idleFrames = Math.max(idleFrames, 2); }
+    document.getElementById("stat").textContent = `步数 ${steps.toLocaleString()} · 网格 ${GW}×${GH}`;
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：鼠标与触摸统一用 Pointer Events
+  const toGrid = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const gw = GW, gh = GH, s = Math.max(W / gw, H / gh);
+    const sx = ((e.clientX - r.left) * (W / r.width) - (W - gw * s) / 2) / s;
+    const sy = ((e.clientY - r.top) * (H / r.height) - (H - gh * s) / 2) / s;
+    return [Math.max(0, Math.min(GW - 1, sx)), Math.max(0, Math.min(GH - 1, sy))];
+  };
+  let painting = false;
+  canvas.addEventListener("pointerdown", (e) => { painting = true; canvas.setPointerCapture(e.pointerId); const [x, y] = toGrid(e); blob(x, y, 5); paint(); draw(); });
+  canvas.addEventListener("pointermove", (e) => { if (!painting) return; const [x, y] = toGrid(e); blob(x, y, 4.5); paint(); draw(); });
+  const stopPaint = () => { painting = false; };
+  canvas.addEventListener("pointerup", stopPaint); canvas.addEventListener("pointercancel", stopPaint);
+
+  // 控件
+  const feedEl = document.getElementById("feed"), killEl = document.getElementById("kill"), speedEl = document.getElementById("speed");
+  const feedOut = document.getElementById("feedOut"), killOut = document.getElementById("killOut"), speedOut = document.getElementById("speedOut");
+  const toggleBtn = document.getElementById("toggle");
+  const presets = [...document.querySelectorAll("button[data-preset]")];
+  function syncLabels() {
+    feedOut.textContent = feed.toFixed(4); killOut.textContent = kill.toFixed(4); speedOut.textContent = speed + "×";
+    toggleBtn.textContent = paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  feedEl.addEventListener("input", () => { feed = +feedEl.value; idleFrames = 0; syncLabels(); });
+  killEl.addEventListener("input", () => { kill = +killEl.value; idleFrames = 0; syncLabels(); });
+  speedEl.addEventListener("input", () => { speed = +speedEl.value; syncLabels(); });
+  presets.forEach(b => b.addEventListener("click", () => {
+    const [f, k] = b.dataset.preset.split(",").map(Number);
+    feed = f; kill = k; feedEl.value = f; killEl.value = k; idleFrames = 0;
+    presets.forEach(p => p.setAttribute("aria-pressed", String(p === b))); syncLabels();
+  }));
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; idleFrames = 0; syncLabels(); });
+  document.getElementById("reset").addEventListener("click", () => { seed(); paint(); draw(); idleFrames = 0; });
+  document.getElementById("splash").addEventListener("click", () => {
+    for (let k = 0; k < 14; k++) blob(16 + Math.random() * (GW - 32), 16 + Math.random() * (GH - 32), 3 + Math.random() * 4);
+    paint(); draw(); idleFrames = 0;
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") document.getElementById("reset").click();
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  // 页面隐藏时自动暂停，回来时仅恢复用户没有手动暂停的动画
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; syncLabels(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; syncLabels(); }
+  });
+  window.addEventListener("resize", resize);
+
+  seed();
+  if (SHOT) { for (let k = 0; k < 1500; k++) step(); }
+  resize(); syncLabels(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

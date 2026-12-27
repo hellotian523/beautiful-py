@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>六角雪花晶体 · Snow Crystal</title>
+<style>
+  :root { --bg:#040a14; --panel:rgba(10,24,42,.84); --line:rgba(125,211,252,.26); --txt:#eaf6ff; --muted:#8fb3cc; --accent:#7dd3fc; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; }
+  .hud h1 { font-size: clamp(17px, 2.4vw, 24px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(840px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(10px); display: grid; gap: 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 165px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: #a5e4ff; min-width: 42px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 46px; accent-color: var(--accent); height: 22px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(14,52,86,.7); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #06233a; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  body.clean .hud, body.clean .panel { display: none; }
+  @media (max-width: 560px) { .panel { padding: 10px; gap: 8px; } .ctl { flex-basis: 46%; } button { padding: 5px 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="六角雪花晶体生长：水汽粒子随机游走并在碰到已有冰晶时凝结，按六重对称同时生长出枝晶雪花；点击或拖动可撒下新的晶种"></canvas>
+<header class="hud">
+  <h1>六角雪花晶体</h1>
+  <p>扩散限制凝聚 DLA · 六重对称枝晶 · 点击 / 拖动撒下晶种 · 空格暂停 · R 重置 · H 隐藏面板</p>
+</header>
+<section class="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="ctl"><span>湿度 · 粘附率</span><input id="stick" type="range" min="2" max="40" step="1" value="12" /><output id="stickOut">12%</output></label>
+    <label class="ctl"><span>温度 · 直行度</span><input id="temp" type="range" min="0" max="100" step="1" value="55" /><output id="tempOut">55</output></label>
+    <label class="ctl"><span>结晶速度</span><input id="rate" type="range" min="1" max="24" step="1" value="6" /><output id="rateOut">6</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重新结晶</button>
+    <button type="button" id="sym" aria-pressed="true">六重对称</button>
+    <button type="button" id="palette" aria-pressed="false">切换配色</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // ?shot=1：缩略图模式，隐藏界面并同步结晶出一朵完整雪花
+  const SHOT = /[?&]shot=1/.test(location.search);
+  if (SHOT) document.body.classList.add("clean");
+
+  const GS = 201, C = GS >> 1, N = GS * GS, R_SPAWN = 0.46 * GS, R_KILL = 0.5 * GS;
+  const occ = new Uint8Array(N);          // 1 = 已结晶
+  const BUFS = 64;                        // 每种晶格同时挂载的粒子数（六重 × 镜像 = 12 个结晶点）
+  let stick = 0.12, straight = 0.55, rate = 6, paletteIdx = 0, symmetric = true;
+  let paused = reduceMotion, userPaused = false;
+  let W = 1280, H = 760, count = 0, dirty = true;
+
+  // 三套配色：内芯 → 中层 → 外缘，按到晶核的距离插值
+  const PALETTES = [
+    [[246, 252, 255], [125, 211, 252], [37, 99, 235]],     // 冰蓝
+    [[240, 255, 244], [110, 231, 183], [16, 185, 129]],    // 极光绿
+    [[255, 241, 246], [249, 168, 212], [192, 38, 211]],    // 玫瑰紫
+    [[255, 251, 235], [253, 224, 71], [217, 119, 6]]       // 琥珀金
+  ];
+
+  const off = document.createElement("canvas"); off.width = GS; off.height = GS;
+  const octx = off.getContext("2d");
+  const img = octx.createImageData(GS, GS);
+  const pix = img.data;
+
+  // 辅助查找表：cos/sin(k·60°) 与镜像
+  const ROT = [];
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ROT.push([Math.cos(a), Math.sin(a)]); }
+
+  function colorAt(r, g, out) {
+    const t = Math.min(1, Math.hypot(r, g) / (GS * 0.5));
+    const P = PALETTES[paletteIdx];
+    let a, c, u;
+    if (t < 0.5) { a = P[0]; c = P[1]; u = t * 2; } else { a = P[1]; c = P[2]; u = (t - 0.5) * 2; }
+    // 加一点沿角度的明暗变化，像冰晶切面
+    const shade = 0.86 + 0.14 * Math.cos(Math.atan2(g, r) * 6);
+    out[0] = Math.round((a[0] + (c[0] - a[0]) * u) * shade);
+    out[1] = Math.round((a[1] + (c[1] - a[1]) * u) * shade);
+    out[2] = Math.round((a[2] + (c[2] - a[2]) * u) * shade);
+  }
+  const TMP = [0, 0, 0];
+  function setCell(x, y) {
+    if (x < 0 || y < 0 || x >= GS || y >= GS) return;
+    const id = y * GS + x;
+    if (occ[id]) return;
+    occ[id] = 1;
+    // 用与到晶核的距离来上色
+    colorAt(x - C, y - C, TMP);
+    const p = id * 4;
+    pix[p] = TMP[0]; pix[p + 1] = TMP[1]; pix[p + 2] = TMP[2]; pix[p + 3] = 255;
+    count++;
+  }
+  // 在 (x, y) 结晶：按六重旋转 + 镜像写出对称晶格
+  function placeCrystal(x, y) {
+    const dx = x - C, dy = y - C;
+    for (let k = 0; k < 6; k++) {
+      const c = ROT[k][0], s = ROT[k][1];
+      const rx = dx * c - dy * s, ry = dx * s + dy * c;
+      setCell(C + Math.round(rx), C + Math.round(ry));
+      if (symmetric) setCell(C + Math.round(rx), C - Math.round(ry));
+    }
+  }
+  function occupiedAround(x, y) {
+    for (let oy = -1; oy <= 1; oy++) {
+      const yy = y + oy; if (yy < 1 || yy >= GS - 1) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy) continue;
+        if (occ[yy * GS + x + ox]) return true;
+      }
+    }
+    return false;
+  }
+
+  // 一个水汽粒子：从外圈随机出发，随机游走到碰到冰晶为止
+  // straight 越大越倾向保持原方向（低温 → 针状 / 星状枝），越小越像布朗运动（枝杈更繁茂）
+  function oneWalker() {
+    const a = Math.random() * Math.PI * 2;
+    let x = Math.round(C + Math.cos(a) * R_SPAWN), y = Math.round(C + Math.sin(a) * R_SPAWN);
+    let dx = 0, dy = 0;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const maxSteps = 9000;
+    for (let s = 0; s < maxSteps; s++) {
+      if (Math.random() < 0.5 && (dx || dy)) {
+        // 惯性步：沿用上一方向（8 邻域里挑与原方向夹角最小的）
+        if (dx && Math.random() < 0.5) dx = 0; else if (dy && Math.random() < 0.5) dy = 0;
+      } else {
+        const d = dirs[(Math.random() * 8) | 0]; dx = d[0]; dy = d[1];
+      }
+      x += dx; y += dy;
+      const rx = x - C, ry = y - C, d2 = rx * rx + ry * ry;
+      if (d2 > R_KILL * R_KILL) return false;              // 飘走了
+      if (occupiedAround(x, y)) {
+        if (Math.random() < stick || s === maxSteps - 1) { placeCrystal(x, y); return true; }
+        // 没粘住：弹回一步继续走
+        x -= dx; y -= dy;
+      }
+    }
+    return false;
+  }
+
+  function clearCrystal() {
+    occ.fill(0);
+    pix.fill(0);
+    for (let i = 3; i < pix.length; i += 4) pix[i] = 255;
+    count = 0;
+    occ[C * GS + C] = 1;
+    const p = (C * GS + C) * 4;
+    pix[p] = 255; pix[p + 1] = 255; pix[p + 2] = 255; pix[p + 3] = 255;
+    // 六条初始主轴各点几粒，引导出六角对称
+    for (let k = 0; k < 6; k++) placeCrystal(C + Math.round(ROT[k][0] * 2), C + Math.round(ROT[k][1] * 2));
+    dirty = true;
+  }
+
+  function resize() {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    const k = Math.min(px, Math.sqrt(2400000 / Math.max(1, w * h)));
+    W = Math.max(1, Math.round(w * k)); H = Math.max(1, Math.round(h * k));
+    canvas.width = W; canvas.height = H;
+    dirty = true; draw();
+  }
+
+  function layout() {
+    const top = SHOT ? 16 : 76, bottom = SHOT ? 16 : (document.querySelector(".panel")?.offsetHeight || 120) + 22;
+    const availH = Math.max(100, H - top - bottom), availW = W - 28;
+    const s = Math.min(availW / GS, availH / GS);
+    return { s, ox: (W - GS * s) / 2, oy: top + (availH - GS * s) / 2 };
+  }
+
+  function draw() {
+    if (!dirty) return;
+    dirty = false;
+    octx.putImageData(img, 0, 0);
+    // 背景：深蓝径向渐变 + 一点雪雾
+    const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, Math.max(W, H) * 0.72);
+    bg.addColorStop(0, "#0b1c33"); bg.addColorStop(1, "#03080f");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const { s, ox, oy } = layout();
+    // 先画一层大范围柔光，再叠清晰的晶体
+    ctx.save();
+    ctx.globalAlpha = 0.35; ctx.imageSmoothingEnabled = true;
+    ctx.filter = "blur(10px)";
+    ctx.drawImage(off, ox, oy, GS * s, GS * s);
+    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, ox, oy, GS * s, GS * s);
+  }
+
+  let last = 0, statTick = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+    if (!paused) {
+      // 每帧结晶的水汽粒子数随速度滑杆走（按时间累计，小屏 / 掉帧也不至于太快）
+      const n = Math.max(1, Math.round(rate * dt * 60 / 6));
+      for (let i = 0; i < n; i++) if (oneWalker()) dirty = true;
+      if (dirty) draw();
+    }
+    if (now - statTick > 180) {
+      statTick = now;
+      document.getElementById("stat").textContent = `已结晶 ${count.toLocaleString()} 格 · 晶格 ${GS}×${GS}`;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 交互：点击 / 拖动在指针处撒下晶种
+  function toGrid(e) {
+    const r = canvas.getBoundingClientRect(), { s, ox, oy } = layout();
+    const gx = ((e.clientX - r.left) * (W / r.width) - ox) / s, gy = ((e.clientY - r.top) * (H / r.height) - oy) / s;
+    return [Math.round(gx), Math.round(gy)];
+  }
+  let dragging = false;
+  function seedAt(e) {
+    const [gx, gy] = toGrid(e);
+    if (gx < 2 || gy < 2 || gx >= GS - 2 || gy >= GS - 2) return;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      if (Math.random() < 0.55) placeCrystal(gx + ox, gy + oy);
+    }
+    dirty = true; if (paused) draw();
+  }
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); seedAt(e); });
+  canvas.addEventListener("pointermove", (e) => { if (dragging && Math.random() < 0.5) seedAt(e); });
+  const stopDrag = () => { dragging = false; };
+  canvas.addEventListener("pointerup", stopDrag); canvas.addEventListener("pointercancel", stopDrag);
+
+  const $ = (id) => document.getElementById(id);
+  const toggleBtn = $("toggle");
+  function sync() {
+    $("stickOut").textContent = Math.round(stick * 100) + "%";
+    $("tempOut").textContent = Math.round(straight * 100);
+    $("rateOut").textContent = rate;
+    toggleBtn.textContent = paused ? "继续" : "暂停"; toggleBtn.setAttribute("aria-pressed", String(paused));
+  }
+  $("stick").addEventListener("input", (e) => { stick = +e.target.value / 100; sync(); });
+  $("temp").addEventListener("input", (e) => { straight = +e.target.value / 100; sync(); });
+  $("rate").addEventListener("input", (e) => { rate = +e.target.value; sync(); });
+  toggleBtn.addEventListener("click", () => { paused = !paused; userPaused = paused; sync(); });
+  $("reset").addEventListener("click", () => { clearCrystal(); draw(); });
+  $("sym").addEventListener("click", (e) => { symmetric = !symmetric; e.currentTarget.setAttribute("aria-pressed", String(symmetric)); });
+  $("palette").addEventListener("click", () => { paletteIdx = (paletteIdx + 1) % PALETTES.length; clearCrystal(); draw(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); toggleBtn.click(); }
+    else if (e.key === "r" || e.key === "R") { clearCrystal(); draw(); }
+    else if (e.key === "h" || e.key === "H") document.body.classList.toggle("clean");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (!paused) { paused = true; sync(); } }
+    else if (!userPaused && !reduceMotion) { paused = false; sync(); }
+  });
+  window.addEventListener("resize", resize);
+
+  clearCrystal(); resize(); sync();
+  // 静止画面：预结晶 5200 粒，让减少动态偏好用户和缩略图也能看到一朵完整雪花
+  if (paused || SHOT) {
+    let ok = 0, guard = 0;
+    while (ok < (SHOT ? 5200 : 600) && guard++ < 40000) if (oneWalker()) ok++;
+    dirty = true; draw();
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

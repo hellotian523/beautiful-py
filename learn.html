@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="description" content="Visual Art Gallery 学习路径：9 条主题路线，把 81 件生成艺术、物理模拟、算法与 Python 桌面作品按由浅入深的顺序串起来。" />
+  <title>学习路径 · Visual Art Gallery</title>
+  <script>
+    // 与首页共用同一份主题偏好（vag.theme.v1），在首次绘制前套用，避免闪烁
+    (function () {
+      try {
+        var t = localStorage.getItem("vag.theme.v1");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) { /* 存储不可用时跟随系统 */ }
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f18;
+      --bg-glow: #16233d;
+      --surface: #121826;
+      --surface-2: #1a2233;
+      --line: rgba(160, 178, 215, 0.16);
+      --line-strong: rgba(160, 178, 215, 0.36);
+      --ink: #eef1f7;
+      --ink-2: #a9b3c7;
+      --ink-3: #808ba2;
+      --accent: #f0b84b;
+      --accent-ink: #1d1503;
+      --accent-soft: rgba(240, 184, 75, 0.14);
+      --focus: #8ab4ff;
+      --danger: #ff9b8c;
+      --shadow: 0 22px 54px rgba(0, 0, 0, 0.5);
+      --thumb-bg: #0d1320;
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        color-scheme: light;
+        --bg: #f1f3f7;
+        --bg-glow: #dbe5f8;
+        --surface: #ffffff;
+        --surface-2: #eaeef5;
+        --line: rgba(16, 24, 40, 0.12);
+        --line-strong: rgba(16, 24, 40, 0.3);
+        --ink: #121722;
+        --ink-2: #47536a;
+        --ink-3: #667188;
+        --accent: #1f4fd6;
+        --accent-ink: #ffffff;
+        --accent-soft: rgba(31, 79, 214, 0.1);
+        --focus: #1f4fd6;
+        --danger: #b42318;
+        --shadow: 0 20px 44px rgba(16, 24, 40, 0.16);
+        --thumb-bg: #dde3ee;
+      }
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f1f3f7;
+      --bg-glow: #dbe5f8;
+      --surface: #ffffff;
+      --surface-2: #eaeef5;
+      --line: rgba(16, 24, 40, 0.12);
+      --line-strong: rgba(16, 24, 40, 0.3);
+      --ink: #121722;
+      --ink-2: #47536a;
+      --ink-3: #667188;
+      --accent: #1f4fd6;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(31, 79, 214, 0.1);
+      --focus: #1f4fd6;
+      --danger: #b42318;
+      --shadow: 0 20px 44px rgba(16, 24, 40, 0.16);
+      --thumb-bg: #dde3ee;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 86px; }
+    body {
+      background: radial-gradient(1100px 460px at 12% -8%, var(--bg-glow), transparent 70%), var(--bg);
+      background-attachment: fixed;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 32px); }
+
+    .skip-link {
+      position: absolute; left: 12px; top: -60px; z-index: 60; padding: 10px 16px; border-radius: 10px;
+      background: var(--accent); color: var(--accent-ink); font-weight: 650; text-decoration: none;
+      transition: top 0.15s ease;
+    }
+    .skip-link:focus { top: 12px; }
+
+    /* ---------- 顶部栏 ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      backdrop-filter: blur(14px) saturate(1.2);
+      -webkit-backdrop-filter: blur(14px) saturate(1.2);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner { max-width: 1040px; margin: 0 auto; padding: 10px clamp(16px, 3vw, 32px); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: var(--serif); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+    .brand em { font-style: italic; font-weight: 500; color: var(--accent); }
+    .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); flex-shrink: 0; }
+    .topbar .spacer { flex: 1 1 auto; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 14px;
+      border-radius: 10px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid transparent;
+      white-space: nowrap; transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .btn.primary { background: var(--accent); color: var(--accent-ink); }
+    .btn.primary:hover { filter: brightness(1.06); }
+    .btn.ghost { background: var(--surface); border-color: var(--line); color: var(--ink-2); }
+    .btn.ghost:hover { border-color: var(--line-strong); color: var(--ink); }
+    .toggle {
+      height: 40px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+      color: var(--ink-2); font-size: 13.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .toggle:hover { border-color: var(--line-strong); color: var(--ink); }
+
+    /* ---------- 刊头 ---------- */
+    .masthead { padding: clamp(34px, 6vw, 62px) 0 clamp(18px, 3vw, 28px); }
+    .kicker { font-size: 13px; letter-spacing: 0.14em; color: var(--accent); font-weight: 600; margin-bottom: 12px; }
+    .masthead h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(34px, 5.4vw, 60px); line-height: 1.04; letter-spacing: -0.015em; }
+    .masthead h1 em { font-style: italic; font-weight: 500; }
+    .lede { color: var(--ink-2); max-width: 64ch; margin-top: 16px; font-size: 15.5px; line-height: 1.75; }
+    .lede code { font-family: var(--mono); font-size: 0.9em; background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+    .mast-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+
+    /* ---------- 目录 ---------- */
+    .toc {
+      margin: 8px 0 clamp(26px, 4vw, 40px); padding: clamp(16px, 2.4vw, 24px);
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px 6px 18px 6px;
+    }
+    .toc-title { font-family: var(--serif); font-weight: 600; font-size: clamp(19px, 2.2vw, 23px); line-height: 1.25; margin-bottom: 14px; }
+    .toc-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+    .toc-link {
+      display: flex; align-items: center; gap: 10px; height: 100%; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid transparent; text-decoration: none; background: var(--surface-2);
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .toc-link:hover { border-color: var(--accent); background: var(--surface); transform: translateY(-1px); }
+    .toc-icon { font-size: 20px; line-height: 1; flex-shrink: 0; }
+    .toc-text { display: grid; gap: 1px; min-width: 0; }
+    .toc-text strong { font-size: 14px; font-weight: 650; line-height: 1.35; }
+    .toc-text small { font-size: 12px; color: var(--ink-3); }
+
+    /* ---------- 路径分区 ---------- */
+    .learn { display: grid; gap: clamp(26px, 4vw, 38px); }
+    .path {
+      position: relative; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 6px 6px 20px 6px; padding: clamp(18px, 2.6vw, 28px);
+      scroll-margin-top: 86px;
+    }
+    .path::before {
+      content: ""; position: absolute; left: -1px; top: 26px; bottom: 26px; width: 3px; border-radius: 0 3px 3px 0;
+      background: linear-gradient(var(--accent), transparent);
+    }
+    .path:target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .path-head { display: flex; align-items: flex-start; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+    .path-icon {
+      flex-shrink: 0; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+      font-size: 24px; line-height: 1; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+    }
+    .path-headtext { min-width: 0; }
+    .path-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
+    .path-index { font-family: var(--mono); letter-spacing: 0.06em; }
+    .level { padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink-2); white-space: nowrap; }
+    .path-count { white-space: nowrap; }
+    .path h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(21px, 2.6vw, 28px); line-height: 1.22; letter-spacing: -0.01em; }
+    .path-summary { color: var(--ink-2); font-size: 14.5px; line-height: 1.75; margin-top: 8px; max-width: 72ch; }
+
+    .steps { list-style: none; display: grid; gap: 2px; margin-top: 8px; }
+    .step { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; padding: 13px 4px; border-bottom: 1px dashed var(--line); }
+    .step:last-child { border-bottom: 0; }
+    .step-no {
+      font-family: var(--mono); font-size: 12.5px; color: var(--accent); letter-spacing: 0.04em;
+      padding-top: 3px; font-variant-numeric: tabular-nums;
+    }
+    .step-body { min-width: 0; display: grid; gap: 5px; }
+    .step-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .step-title {
+      font-size: 16px; font-weight: 650; line-height: 1.4; text-decoration: none; color: var(--ink);
+      border-bottom: 1px solid transparent; transition: color 0.15s, border-color 0.15s;
+    }
+    .step-title:hover { color: var(--accent); border-bottom-color: var(--accent); }
+    .type-chip { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; font-size: 11.5px; line-height: 1.6; }
+    .type-chip.web { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+    .type-chip.py { color: #7fd1a8; border-color: rgba(127, 209, 168, 0.45); }
+    :root[data-theme="light"] .type-chip.py { color: #1d7a52; border-color: rgba(29, 122, 82, 0.4); }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) .type-chip.py { color: #1d7a52; border-color: rgba(29, 122, 82, 0.4); }
+    }
+    .step-open { font-size: 12.5px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+    .step-open:hover { color: var(--accent); text-decoration: underline; }
+    .step-cmd { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+    .step-why { color: var(--ink-2); font-size: 14px; line-height: 1.68; overflow-wrap: anywhere; }
+    .path-foot { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .back-top { font-size: 12.5px; color: var(--ink-3); text-decoration: none; }
+    .back-top:hover { color: var(--accent); }
+    .learn-empty { color: var(--ink-2); }
+
+    /* ---------- 页脚 ---------- */
+    .foot { border-top: 1px solid var(--line); margin-top: clamp(36px, 6vw, 64px); padding: 22px 0 40px; color: var(--ink-3); font-size: 13px; }
+    .foot-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .foot a { color: var(--ink-2); text-decoration: none; }
+    .foot a:hover { color: var(--accent); }
+
+    @media (max-width: 760px) {
+      html { scroll-padding-top: 74px; }
+      .path { scroll-margin-top: 74px; }
+      .brand { font-size: 16px; }
+      .topbar-inner { gap: 8px; padding-top: 9px; padding-bottom: 9px; }
+      .btn, .toggle { height: 40px; padding: 0 11px; font-size: 13px; }
+      .toc-list { grid-template-columns: 1fr; }
+      .toc-link { min-height: 48px; }
+      .path-head { gap: 12px; }
+      .path-icon { width: 42px; height: 42px; font-size: 21px; border-radius: 12px; }
+      .step { grid-template-columns: 32px minmax(0, 1fr); padding: 12px 0; }
+      .step-title { display: inline-flex; align-items: center; min-height: 32px; }
+      .step-open { min-height: 32px; display: inline-flex; align-items: center; }
+      .toc-link:hover { transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+      .toc-link:hover { transform: none; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip-link" href="#learn-main">跳到学习路径</a>
+
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html"><span class="brand-dot" aria-hidden="true"></span>Visual Art <em>Gallery</em></a>
+      <span class="spacer"></span>
+      <a class="btn ghost" href="index.html">← 返回画廊</a>
+      <button id="themeBtn" class="toggle" type="button" aria-label="切换主题（跟随系统 / 浅色 / 深色）" title="切换主题（跟随系统 / 浅色 / 深色）">◐ 跟随系统</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <header class="masthead">
+      <p class="kicker">学习路径 · LEARNING PATHS</p>
+      <h1>不知道从哪件<em>看起</em>？<br />按主题一条条逛。</h1>
+      <p class="lede">这里把全部 81 件作品按主题与技术分成 9 条路线，每条都排好了由浅入深的顺序，并用一句话说明「这一件在练什么」。点作品标题会回到画廊并打开它的详情，里面有介绍、技术原理、操作说明与学习要点；想直接看效果，就点旁边的「直接打开」。</p>
+      <div class="mast-actions">
+        <a class="btn primary" href="index.html">🎨 打开全部作品</a>
+        <a class="btn ghost" href="#learn-main">↓ 直接从第一条路线开始</a>
+      </div>
+    </header>
+
+    <main id="learn-main" aria-label="学习路径列表">
+<!-- LEARN:START -->
+<div class="learn" data-paths="9" data-steps="81">
+  <nav class="toc" aria-label="学习路径目录">
+    <h2 class="toc-title">9 条主题路线，共 81 件作品</h2>
+    <ol class="toc-list">
+      <li><a class="toc-link" href="#path-canvas-basics"><span class="toc-icon" aria-hidden="true">🎨</span><span class="toc-text"><strong>Canvas 生成艺术入门</strong><small>入门 · 15 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-geometry-symmetry"><span class="toc-icon" aria-hidden="true">📐</span><span class="toc-text"><strong>曲线、对称与三维几何</strong><small>进阶 · 13 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-fractals"><span class="toc-icon" aria-hidden="true">🌿</span><span class="toc-text"><strong>分形与数学实验</strong><small>进阶 · 7 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-physics-chaos"><span class="toc-icon" aria-hidden="true">🪐</span><span class="toc-text"><strong>物理模拟与混沌</strong><small>进阶 · 8 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-life-selforg"><span class="toc-icon" aria-hidden="true">🦠</span><span class="toc-text"><strong>自组织与生命模拟</strong><small>进阶 · 7 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-algorithms"><span class="toc-icon" aria-hidden="true">🧩</span><span class="toc-text"><strong>算法与交互解谜</strong><small>入门到进阶 · 6 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-webgl-particles"><span class="toc-icon" aria-hidden="true">✨</span><span class="toc-text"><strong>3D 粒子与 WebGL 殿堂</strong><small>进阶到挑战 · 10 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-festival"><span class="toc-icon" aria-hidden="true">🎆</span><span class="toc-text"><strong>节庆与氛围特效</strong><small>入门 · 7 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-python-turtle"><span class="toc-icon" aria-hidden="true">🐢</span><span class="toc-text"><strong>Python 桌面动画与手绘</strong><small>入门到进阶 · 8 件</small></span></a></li>
+    </ol>
+  </nav>
+  <section class="path" id="path-canvas-basics" data-path="canvas-basics" aria-labelledby="path-canvas-basics-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🎨</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 01</span><span class="level">入门</span><span class="path-count">15 件作品</span></p>
+        <h2 id="path-canvas-basics-title">Canvas 生成艺术入门</h2>
+        <p class="path-summary">从静态纹样、层叠曲线到简单透视，先用 15 个零依赖 Canvas 小作品熟悉「一个 draw 循环 + 参数化几何」的创作方式。这一组几乎不需要数学基础，适合按顺序一路点开。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-canvas-basics-gilded_dunes" data-id="gilded_dunes">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#gilded_dunes">流金沙丘</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/gilded-dunes/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">从最简单的正弦山脊开始，理解前后遮挡与循环动画。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-spiral_nebula" data-id="spiral_nebula">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#spiral_nebula">螺旋星云</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/spiral-nebula/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把粒子放到旋臂方程上，第一次接触加色混合。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-fiber_jelly" data-id="fiber_jelly">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#fiber_jelly">光纤水母</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/fiber-jelly/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">用一组参数曲线描绘柔软、会呼吸的形体。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-paper_wind" data-id="paper_wind">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#paper_wind">折纸风阵</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/paper-wind/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">给网格里的每张纸加相位差，做出依次翻面的风阵。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-truchet_tides" data-id="truchet_tides">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#truchet_tides">潮线拼砖</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/truchet-tides/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">用「每块砖二选一」的局部规则生成连续曲线。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-voronoi_glass" data-id="voronoi_glass">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#voronoi_glass">流光玻璃</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/voronoi-glass/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">认识 Voronoi 区域：离哪个种子最近就归谁。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-raster_ocean" data-id="raster_ocean">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#raster_ocean">光栅海面</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/raster-ocean/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把平面网格投影成透视海面，理解 1/depth 的作用。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-contour_island" data-id="contour_island">
+          <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#contour_island">等高线岛屿</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/contour-island/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">在极坐标半径上叠周期扰动，画出等高线岛屿。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-star_exposure" data-id="star_exposure">
+          <span class="step-no" aria-hidden="true">09</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#star_exposure">星轨长曝</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/star-exposure/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把旋转、压扁与圆弧组合成长曝光星轨。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-night_train" data-id="night_train">
+          <span class="step-no" aria-hidden="true">10</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#night_train">雨夜列车</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/night-train/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">用三层不同速度的平移制造视差与雨夜氛围。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-eclipse_transit" data-id="eclipse_transit">
+          <span class="step-no" aria-hidden="true">11</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#eclipse_transit">日食掠影</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/eclipse-transit/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">两个圆的位置关系加上二次曲线，就是一次日食。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-soap_constellation" data-id="soap_constellation">
+          <span class="step-no" aria-hidden="true">12</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#soap_constellation">虹彩泡群</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/soap-constellation/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">锥形渐变 + 径向渐变，画出带彩虹边的肥皂泡。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-diffraction_crown" data-id="diffraction_crown">
+          <span class="step-no" aria-hidden="true">13</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#diffraction_crown">衍射光冠</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/diffraction-crown/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把圈层编号映射成色相，再叠加多倍角波纹。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-hilbert_light" data-id="hilbert_light">
+          <span class="step-no" aria-hidden="true">14</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#hilbert_light">希尔伯特光径</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/hilbert-light/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">用递归生成希尔伯特曲线，让光沿空间填充路径行进。</p>
+          </div>
+        </li>
+        <li class="step" id="step-canvas-basics-gyroscope_sphere" data-id="gyroscope_sphere">
+          <span class="step-no" aria-hidden="true">15</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#gyroscope_sphere">陀螺天球</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/gyroscope-sphere/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把二维圆弧升级成球面大圆，第一次做三维透视旋转。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-geometry-symmetry" data-path="geometry-symmetry" aria-labelledby="path-geometry-symmetry-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">📐</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 02</span><span class="level">进阶</span><span class="path-count">13 件作品</span></p>
+        <h2 id="path-geometry-symmetry-title">曲线、对称与三维几何</h2>
+        <p class="path-summary">从极坐标边界上的弦线、黄金角与谐振曲线出发，逐步过渡到莫比乌斯带、环面纽结与四维超立方体，最后升级成两件 WebGL 作品：极坐标万花筒与 SDF 光线步进雕塑。重点不是背公式，而是观察「同一套参数方程换个视角」会怎样改变画面。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-geometry-symmetry-rose_chords" data-id="rose_chords">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#rose_chords">玫瑰弦窗</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/rose-chords/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">七瓣边界 + 三层弦线，理解极坐标曲线如何直接决定图案。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-golden_bloom" data-id="golden_bloom">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#golden_bloom">金角花盘</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/golden-bloom/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">黄金角 137.5° 让种子自然排成向日葵的双向螺旋。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-harmonic_weave" data-id="harmonic_weave">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#harmonic_weave">谐振光织</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/harmonic-weave/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">两个频率的正弦叠加，再乘指数衰减与旋转。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-pendulum_wave" data-id="pendulum_wave">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#pendulum_wave">摆波星阵</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/pendulum-wave/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">24 个整数倍频率的摆，60 秒必然同时回到起点。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-mobius_ribbon" data-id="mobius_ribbon">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#mobius_ribbon">莫比乌斯织带</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/mobius-ribbon/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">半扭转带来单侧曲面，按深度排序解决自遮挡。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-torus_knot" data-id="torus_knot">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#torus_knot">环面流光</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/torus-knot/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把 (2,3) 环面纽结拆成粒子，再用透视投影画出来。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-prism_terraces" data-id="prism_terraces">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#prism_terraces">棱晶阶原</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/prism-terraces/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">等轴测投影 + 径向脉冲，用三种明度画立体晶柱。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-corona_sail" data-id="corona_sail">
+          <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#corona_sail">日冕光帆</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/corona-sail/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">用球面参数 (u,v) 与 sin²v 调制出七瓣光帆。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-magnetic_bloom" data-id="magnetic_bloom">
+          <span class="step-no" aria-hidden="true">09</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#magnetic_bloom">磁场光谱</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/magnetic-bloom/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">偶极子场线 r ∝ sin²θ，沿曲线移动亮斑做流光。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-tesseract_4d" data-id="tesseract_4d">
+          <span class="step-no" aria-hidden="true">10</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#tesseract_4d">4D 超立方体四维投影翻转</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/tesseract_4d_turtle.py</code>
+            </div>
+            <p class="step-why">在 XW/YW/ZW 平面旋转四维超立方体，再做两次透视。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-polar_kaleidoscope" data-id="polar_kaleidoscope">
+          <span class="step-no" aria-hidden="true">11</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#polar_kaleidoscope">极坐标万花筒 · 镜像晶格</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/polar-kaleidoscope/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">极坐标按瓣数折叠再镜像，一个扇区就能铺满整面花窗。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-terrain_contours" data-id="terrain_contours">
+          <span class="step-no" aria-hidden="true">12</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#terrain_contours">噪声等高线地形</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/terrain-contours/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把噪声高度网格投影成三维山脉，再用 fwidth 画出等高线。</p>
+          </div>
+        </li>
+        <li class="step" id="step-geometry-symmetry-sdf_raymarch" data-id="sdf_raymarch">
+          <span class="step-no" aria-hidden="true">13</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#sdf_raymarch">SDF 光线步进 · 软影雕塑</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/sdf-raymarch/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">从二维距离升级到三维 SDF 光线步进，加上软阴影与环境遮蔽。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-fractals" data-path="fractals" aria-labelledby="path-fractals-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🌿</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 03</span><span class="level">进阶</span><span class="path-count">7 件作品</span></p>
+        <h2 id="path-fractals-title">分形与数学实验</h2>
+        <p class="path-summary">这一组回答「简单规则如何长出无限细节」：分形树枝、DLA 雪花、L-system 植物、IFS 火焰、朱利亚集合、洛伦兹吸引子与黄金角曼陀罗。适合学完 Canvas 基础后按顺序挑战。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-fractals-lightning_delta" data-id="lightning_delta">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#lightning_delta">闪电三角洲</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/lightning-delta/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">先看分形树：每条枝的末端再分叉，让亮度按层级传播。</p>
+          </div>
+        </li>
+        <li class="step" id="step-fractals-snow_crystal" data-id="snow_crystal">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#snow_crystal">六角雪花晶体</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/snow-crystal/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">DLA 随机游走 + 碰到就粘，再加六重对称复制。</p>
+          </div>
+        </li>
+        <li class="step" id="step-fractals-lsystem_garden" data-id="lsystem_garden">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#lsystem_garden">L-system 藤蔓花园</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/lsystem-garden/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">用产生式重写与海龟指令长出四种植物。</p>
+          </div>
+        </li>
+        <li class="step" id="step-fractals-flame_fractal" data-id="flame_fractal">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#flame_fractal">分形火焰</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/flame-fractal/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">随机挑选仿射变换并叠加非线性扭曲，累积出火焰。</p>
+          </div>
+        </li>
+        <li class="step" id="step-fractals-julia_lab" data-id="julia_lab">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#julia_lab">朱利亚集合探索器</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/julia-lab/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">逃逸时间算法：z→z²+c 的迭代次数决定颜色。</p>
+          </div>
+        </li>
+        <li class="step" id="step-fractals-lorenz_attractor_3d" data-id="lorenz_attractor_3d">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#lorenz_attractor_3d">3D 洛伦兹奇异吸引子</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/lorenz_attractor_3d.py</code>
+            </div>
+            <p class="step-why">用 RK4 积分洛伦兹方程，按 R 亲手触发蝴蝶效应。</p>
+          </div>
+        </li>
+        <li class="step" id="step-fractals-neon_mandala" data-id="neon_mandala">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#neon_mandala">霓虹万花筒神圣几何曼陀罗</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/neon_mandala_turtle.py</code>
+            </div>
+            <p class="step-why">用 Turtle 逐笔绘出旋轮线莲瓣与黄金角星网。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-physics-chaos" data-path="physics-chaos" aria-labelledby="path-physics-chaos-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🪐</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 04</span><span class="level">进阶</span><span class="path-count">8 件作品</span></p>
+        <h2 id="path-physics-chaos-title">物理模拟与混沌</h2>
+        <p class="path-summary">从驻波节线、波的叠加与弹簧质点开始，一路做到星系碰撞、开普勒轨道、双摆、引力弹弓与黑洞光线步进。每条都尽量把「物理量 → 数值积分 → 画面」这条链条讲清楚。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-physics-chaos-chladni_sand" data-id="chladni_sand">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#chladni_sand">共振砂纹</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/chladni-sand/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">驻波振幅公式选出节线，沙粒在三种模态间迁移。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-wave_interference" data-id="wave_interference">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#wave_interference">潮汐干涉纹</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/wave-interference/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">三组余弦叠加并逐像素映射成青金干涉纹。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-spring_wave" data-id="spring_wave">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#spring_wave">弹簧质点波动机</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/spring_wave_tk.py</code>
+            </div>
+            <p class="step-why">离散波动方程 + 实时动能势能，观察行波与驻波。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-galaxy_collision" data-id="galaxy_collision">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#galaxy_collision">60FPS 双星系引力碰撞模拟</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/galaxy_collision_tk.py</code>
+            </div>
+            <p class="step-why">限制性 N 体与引力软化，看潮汐尾怎样被拉出。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-kepler_orbit" data-id="kepler_orbit">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#kepler_orbit">开普勒行星轨道与等面积定律</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/kepler_orbit_tk.py</code>
+            </div>
+            <p class="step-why">牛顿迭代解开普勒方程，28 个等面积扇形验证第二定律。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-double_pendulum" data-id="double_pendulum">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#double_pendulum">双摆混沌</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/double-pendulum/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">拉格朗日方程 + RK4，看微小初值差异如何放大。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-slingshot" data-id="slingshot">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#slingshot">引力弹弓</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/slingshot/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">速度 Verlet 积分下的引力弹弓与八字三体。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-black_hole" data-id="black_hole">
+          <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#black_hole">黑洞引力透镜与吸积盘</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/black-hole/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">全屏光线步进弯曲测地线，并用多普勒因子提亮吸积盘。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-life-selforg" data-path="life-selforg" aria-labelledby="path-life-selforg-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🦠</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 05</span><span class="level">进阶</span><span class="path-count">7 件作品</span></p>
+        <h2 id="path-life-selforg-title">自组织与生命模拟</h2>
+        <p class="path-summary">没有中央指挥，局部规则却能长出高速公路、滑翔机、沙堆雪崩、珊瑚迷宫、鸟群、黏菌网络与分叉河网。这一组把元胞自动机、多智能体与地形侵蚀放在一起对照。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-life-selforg-langtons_ant" data-id="langtons_ant">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#langtons_ant">朗顿蚂蚁</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/langtons-ant/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">两条转向规则 + 翻色，几百步后突然开始铺高速路。</p>
+          </div>
+        </li>
+        <li class="step" id="step-life-selforg-life_game" data-id="life_game">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#life_game">康威生命游戏（可点击编辑）</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/life_game_tk.py</code>
+            </div>
+            <p class="step-why">B3/S23 元胞自动机，亲手编辑滑翔机与脉冲星。</p>
+          </div>
+        </li>
+        <li class="step" id="step-life-selforg-sandpile" data-id="sandpile">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#sandpile">沙堆崩塌</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/sandpile/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">阿贝尔沙堆：满四粒就崩塌，系统自己走到临界态。</p>
+          </div>
+        </li>
+        <li class="step" id="step-life-selforg-reaction_diffusion" data-id="reaction_diffusion">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#reaction_diffusion">珊瑚反应扩散</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/reaction-diffusion/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">Gray-Scott 方程只调 F、K 就换四种图样。</p>
+          </div>
+        </li>
+        <li class="step" id="step-life-selforg-murmuration" data-id="murmuration">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#murmuration">暮色椋鸟群</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/murmuration/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">Boids 三规则 + 空间哈希，900 只鸟也能流畅成群。</p>
+          </div>
+        </li>
+        <li class="step" id="step-life-selforg-physarum" data-id="physarum">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#physarum">黏菌网络</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/physarum/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">三传感器采样信息素，粒子自下而上织出运输网。</p>
+          </div>
+        </li>
+        <li class="step" id="step-life-selforg-rain_erosion" data-id="rain_erosion">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#rain_erosion">雨蚀地貌：水力侵蚀</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/rain-erosion/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">雨滴冲刷、搬运与沉积，再用 D8 汇流累积显露河网。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-algorithms" data-path="algorithms" aria-labelledby="path-algorithms-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🧩</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 06</span><span class="level">入门到进阶</span><span class="path-count">6 件作品</span></p>
+        <h2 id="path-algorithms-title">算法与交互解谜</h2>
+        <p class="path-summary">把排序、迷宫、傅里叶变换、贝塞尔构造与光线反射做成能看、能点的玩具。建议先玩交互性最强的激光镜阵与排序之舞，再读傅里叶与 de Casteljau 的数学。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-algorithms-sorting_dance" data-id="sorting_dance">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#sorting_dance">排序之舞</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/sorting-dance/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">把排序写成生成器，逐步看清比较与交换。</p>
+          </div>
+        </li>
+        <li class="step" id="step-algorithms-maze_solver" data-id="maze_solver">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#maze_solver">迷宫生成与求解动画</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/maze_solver_tk.py</code>
+            </div>
+            <p class="step-why">DFS 凿墙生成完美迷宫，BFS 波前求最短路径。</p>
+          </div>
+        </li>
+        <li class="step" id="step-algorithms-fourier_epicycles" data-id="fourier_epicycles">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#fourier_epicycles">傅里叶轮绘</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/fourier-epicycles/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">离散傅里叶变换把闭合曲线拆成首尾相接的旋转圆。</p>
+          </div>
+        </li>
+        <li class="step" id="step-algorithms-fourier_wave" data-id="fourier_wave">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#fourier_wave">傅里叶波形合成器</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/fourier_wave_synth.py</code>
+            </div>
+            <p class="step-why">旋转圆逐项叠加方波、锯齿波与三角波，用 RMS 误差看谐波数量怎样逼近理想波形。</p>
+          </div>
+        </li>
+        <li class="step" id="step-algorithms-bezier_curve" data-id="bezier_curve">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#bezier_curve">贝塞尔曲线构造（de Casteljau）</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/bezier_curve_tk.py</code>
+            </div>
+            <p class="step-why">拖动控制点，看 de Casteljau 每层线性插值。</p>
+          </div>
+        </li>
+        <li class="step" id="step-algorithms-laser_mirrors" data-id="laser_mirrors">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#laser_mirrors">激光镜阵：点亮水晶</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/laser-mirrors/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">布置 / 与 \ 镜面，把激光引向所有水晶。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-webgl-particles" data-path="webgl-particles" aria-labelledby="path-webgl-particles-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">✨</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 07</span><span class="level">进阶到挑战</span><span class="path-count">10 件作品</span></p>
+        <h2 id="path-webgl-particles-title">3D 粒子与 WebGL 殿堂</h2>
+        <p class="path-summary">先玩零依赖的 3D 投影粒子、隧道与全屏着色器熔岩灯，再进入三件 MIT 开源 WebGL/GPGPU 殿堂作品。后三件需要性能较好的桌面浏览器，重点看它们怎样把物理求解搬到 GPU 上。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-webgl-particles-prism_tunnel" data-id="prism_tunnel">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#prism_tunnel">万花筒棱镜穿梭隧道</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/prism-tunnel/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">多层多边形按 z 循环缩放，指针偏移做出柔和视差。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-matrix_rain" data-id="matrix_rain">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#matrix_rain">3D 赛博矩阵数字雨</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/matrix-rain/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">三层景深 + 字符尾迹 + 点击冲击波。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-3d_spiral_tree" data-id="3d_spiral_tree">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#3d_spiral_tree">3D 流光旋转粒子圣诞树</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/3d-spiral-tree/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">圆锥螺旋粒子树与独立雪花共用一套透视投影。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-aurora_cosmos" data-id="aurora_cosmos">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#aurora_cosmos">极光流体引力星云</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/aurora-cosmos/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">粒子沿流场积分，鼠标改写局部速度形成漩涡。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-quantum_core" data-id="quantum_core">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#quantum_core">3D 全息量子能量核心</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/quantum-core/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">三轴戴森环、1400 颗星尘与可过载的等离子核心。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-celestial_phoenix" data-id="celestial_phoenix">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#celestial_phoenix">冰蓝金羽·流光星尘凤凰</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/celestial-phoenix/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">飞羽相位延迟 + 16 条历史轨迹长尾 + 指针牵引。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-plasma_lamp" data-id="plasma_lamp">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#plasma_lamp">等离子熔岩灯</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/plasma-lamp/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">一张全屏四边形写完整盏灯：smin 熔球 + 噪声电场丝 + 指针牵引。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-webgl_fluid" data-id="webgl_fluid">
+          <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#webgl_fluid">Navier-Stokes 流体动力学模拟</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/webgl-fluid/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">殿堂开源①：GPU 上求解 Navier-Stokes 并叠 HDR Bloom。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-the_spirit" data-id="the_spirit">
+          <span class="step-no" aria-hidden="true">09</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#the_spirit">The Spirit — 3D 旋度噪声灵体</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/the-spirit/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">殿堂开源②：GPGPU 粒子 + 三维旋度噪声 + 体积阴影。</p>
+          </div>
+        </li>
+        <li class="step" id="step-webgl-particles-volumetric_flow" data-id="volumetric_flow">
+          <span class="step-no" aria-hidden="true">10</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#volumetric_flow">Volumetric Flow — 三维体积粒子流</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/volumetric-flow/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">殿堂开源③：GPU 体积粒子流，可调 6.6 万到 200 万粒子。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-festival" data-path="festival" aria-labelledby="path-festival-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🎆</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 08</span><span class="level">入门</span><span class="path-count">7 件作品</span></p>
+        <h2 id="path-festival-title">节庆与氛围特效</h2>
+        <p class="path-summary">极光、霓虹扫光、生日蛋糕、礼花与粒子字，难度不高但效果热闹，适合作为节日贺卡、投屏背景或第一次改造的模板。星火烟花是纯 Python Tkinter 版本，其余都在浏览器里直接打开。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-festival-aurora_curtain" data-id="aurora_curtain">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#aurora_curtain">极光帷幕</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/aurora-curtain/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">五层渐变光丝按相位错开，形成会卷动的极光幕。</p>
+          </div>
+        </li>
+        <li class="step" id="step-festival-neon_spotlight" data-id="neon_spotlight">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#neon_spotlight">霓虹聚光灯扫描特效</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/neon-spotlight/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">零 JavaScript 的纯 CSS clip-path 扫光文字。</p>
+          </div>
+        </li>
+        <li class="step" id="step-festival-cake_confetti" data-id="cake_confetti">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#cake_confetti">彩色礼花生日蛋糕</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/cake-confetti/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">字符拆分弹跳 + 彩色纸屑，自动播放的生日字幕。</p>
+          </div>
+        </li>
+        <li class="step" id="step-festival-fireworks_celebration" data-id="fireworks_celebration">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#fireworks_celebration">全屏庆典烟花秀</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/fireworks-celebration/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">全屏多束礼花与祝福标题，已去掉原悬浮广告。</p>
+          </div>
+        </li>
+        <li class="step" id="step-festival-starry_fireworks" data-id="starry_fireworks">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#starry_fireworks">60FPS 星空引力交互烟花秀</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/starry_fireworks_tk.py</code>
+            </div>
+            <p class="step-why">Python Tkinter 烟花：点击任意位置发射，星尘受重力下坠。</p>
+          </div>
+        </li>
+        <li class="step" id="step-festival-firework_text" data-id="firework_text">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#firework_text">烟花绽放凝聚文字</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/firework-text/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">烟花火星被弹簧力拉成文字，支持 ?text= 自定义。</p>
+          </div>
+        </li>
+        <li class="step" id="step-festival-shape_shifter" data-id="shape_shifter">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#shape_shifter">3D 空间烟花与粒子字变换</a>
+              <span class="type-chip web">Web 交互</span><a class="step-open" href="web/shape-shifter-particles/index.html" target="_blank" rel="noopener">直接打开 ↗</a>
+            </div>
+            <p class="step-why">3D 网格烟花与倒计时之后，粒子重组为祝福文字。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+  <section class="path" id="path-python-turtle" data-path="python-turtle" aria-labelledby="path-python-turtle-title">
+    <header class="path-head">
+      <div class="path-icon" aria-hidden="true">🐢</div>
+      <div class="path-headtext">
+        <p class="path-meta"><span class="path-index">路线 09</span><span class="level">入门到进阶</span><span class="path-count">8 件作品</span></p>
+        <h2 id="path-python-turtle-title">Python 桌面动画与手绘</h2>
+        <p class="path-summary">8 个只用 Python 标准库 Turtle 的桌面作品，从单帧循环的漂浮爱心到六百多行的草莓熊。它们都需要在本地运行 `python 路径` 打开窗口；互动性强的 Tkinter 物理与算法程序已放在上面各自的主题路径里。</p>
+      </div>
+    </header>
+      <ol class="steps" start="1">
+        <li class="step" id="step-python-turtle-floating_hearts" data-id="floating_hearts">
+          <span class="step-no" aria-hidden="true">01</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#floating_hearts">满屏浪漫漂浮爱心</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/hearts_and_characters/floating_hearts.py</code>
+            </div>
+            <p class="step-why">tracer(0)+update 的帧动画入门：48 颗爱心摇摆上升。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-beating_heart" data-id="beating_heart">
+          <span class="step-no" aria-hidden="true">02</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#beating_heart">3D 跳动粒子光环爱心</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/hearts_and_characters/beating_particle_heart.py</code>
+            </div>
+            <p class="step-why">心形参数方程 + 周期缩放，画出会呼吸的粒子爱心。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-fractal_tree" data-id="fractal_tree">
+          <span class="step-no" aria-hidden="true">03</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#fractal_tree">经典分形彩灯落雪圣诞树</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/trees/fractal_christmas_tree.py</code>
+            </div>
+            <p class="step-why">递归分叉树 + 随机彩灯 + 六角雪花。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-sakura_tree" data-id="sakura_tree">
+          <span class="step-no" aria-hidden="true">04</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#sakura_tree">动态分形樱花落花树</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/trees/sakura_fractal_tree.py</code>
+            </div>
+            <p class="step-why">把分叉角与缩短量写成随机数，每次长出不同樱花树。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-love_tree" data-id="love_tree">
+          <span class="step-no" aria-hidden="true">05</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#love_tree">浪漫爱心叶片分形树</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/trees/love_heart_tree.py</code>
+            </div>
+            <p class="step-why">在递归边界调用画爱心函数，枝梢开满带“爱”字的叶片。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-night_tree" data-id="night_tree">
+          <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#night_tree">黑夜童话装饰圣诞树</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/trees/night_decorated_tree.py</code>
+            </div>
+            <p class="step-why">圣诞帽、拐杖糖、圣诞袜与六角雪花的组合场景。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-pink_ribbon_tree" data-id="pink_ribbon_tree">
+          <span class="step-no" aria-hidden="true">07</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#pink_ribbon_tree">少女粉蝴蝶结圣诞树</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/trees/pink_ribbon_tree.py</code>
+            </div>
+            <p class="step-why">波浪粉色树冠与大小蝴蝶结，练习复用装饰函数。</p>
+          </div>
+        </li>
+        <li class="step" id="step-python-turtle-lotso_bear" data-id="lotso_bear">
+          <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#lotso_bear">草莓熊手持玫瑰花</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/hearts_and_characters/lotso_bear_rose.py</code>
+            </div>
+            <p class="step-why">六百多行圆弧与贝塞尔拼出草莓熊与多层渐变玫瑰。</p>
+          </div>
+        </li>
+      </ol>
+    <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
+  </section>
+</div>
+<!-- LEARN:END -->
+    </main>
+  </div>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span>Visual Art Gallery · 学习路径由 <code>gallery.json</code> 的 <code>paths</code> 自动生成</span>
+      <span><a href="index.html">返回画廊</a> · <a href="README.md">README</a></span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var KEY = "vag.theme.v1";
+      var MODES = ["system", "light", "dark"];
+      var LABEL = { system: "◐ 跟随系统", light: "☀ 浅色", dark: "☾ 深色" };
+      var root = document.documentElement;
+      var btn = document.getElementById("themeBtn");
+      var mode = "system";
+      try {
+        var saved = localStorage.getItem(KEY);
+        if (saved === "light" || saved === "dark") mode = saved;
+      } catch (e) { mode = "system"; }
+
+      function apply() {
+        if (mode === "system") root.removeAttribute("data-theme");
+        else root.dataset.theme = mode;
+        btn.textContent = LABEL[mode];
+        btn.setAttribute("aria-pressed", String(mode !== "system"));
+      }
+      btn.addEventListener("click", function () {
+        mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+        try {
+          if (mode === "system") localStorage.removeItem(KEY);
+          else localStorage.setItem(KEY, mode);
+        } catch (e) { /* 存储不可用时仅本页生效 */ }
+        apply();
+      });
+      window.addEventListener("storage", function (e) {
+        if (e.key !== KEY) return;
+        mode = (e.newValue === "light" || e.newValue === "dark") ? e.newValue : "system";
+        apply();
+      });
+      apply();
+    })();
+  </script>
+</body>
+</html>
