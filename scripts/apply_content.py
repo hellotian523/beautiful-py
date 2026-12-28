@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""把第 5、6、7、8 轮原创内容与学习路径写回 gallery.json。
+"""把第 5–9 轮原创内容与学习路径写回 gallery.json。
 
-内容按主题拆在 content_a.py … content_l.py；路径数据在 learn_paths.py。
+内容按主题拆在 content_a.py … content_m.py；路径数据在 learn_paths.py。
 本脚本只补写字段，不增删作品、不改 id。重复运行是幂等的。
 """
 from __future__ import annotations
@@ -16,12 +16,12 @@ if str(ROOT) not in sys.path:
 
 from scripts import (  # noqa: E402
     content_a, content_b, content_c, content_d, content_e,
-    content_f, content_g, content_h, content_i, content_j, content_k, content_l,
+    content_f, content_g, content_h, content_i, content_j, content_k, content_l, content_m,
 )
 from scripts.learn_paths import PATHS  # noqa: E402
 
 GALLERY_JSON = ROOT / "gallery.json"
-MODULES = (content_a, content_b, content_c, content_d, content_e, content_f, content_g, content_h, content_i, content_j, content_k, content_l)
+MODULES = (content_a, content_b, content_c, content_d, content_e, content_f, content_g, content_h, content_i, content_j, content_k, content_l, content_m)
 
 
 def merged_content() -> dict[str, dict]:

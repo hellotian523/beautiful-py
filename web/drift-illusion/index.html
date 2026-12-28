@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>眼动错觉实验室 · Eye Drift Lab</title>
+<style>
+  :root { --bg:#0c0c10; --panel:rgba(16,16,22,.86); --line:rgba(220,220,235,.24); --txt:#f3f3f8; --muted:#a3a3b8; --accent:#ffb454; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; z-index: 3; }
+  .hud h1 { font-size: clamp(17px, 2.5vw, 25px); letter-spacing: .02em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 16px rgba(0,0,0,.75); }
+  .hud p { color: #e6e6f0; font-size: 12.5px; margin-top: 3px; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 1px 8px rgba(0,0,0,.85); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(920px, calc(100vw - 20px)); max-height: min(48dvh, 330px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    backdrop-filter: blur(10px); display: grid; gap: 10px; z-index: 4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  .seedbox { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .seedbox input { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(10,10,16,.9); color: var(--txt); font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .seedbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(40,36,30,.85); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #1a1205; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px); z-index: 9;
+    background: rgba(14,14,20,.95); color: var(--txt); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.clean .hud, body.clean .panel, body.clean .toast { display: none !important; }
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 17px; }
+    .hud p { font-size: 11.5px; }
+    .panel { padding: 10px; gap: 8px; border-radius: 14px; }
+    .ctl { flex-basis: 46%; }
+    button { padding: 5px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="眼动错觉实验室：旋转蛇、咖啡墙、赫尔曼栅格与弗雷泽螺旋四幅经典几何视错觉，图案本身静止不动，却会因眼球微动在余光里旋转、倾斜或冒出灰点；移动指针安放注视点，点击切换图案，按 C 可显示骨架揭示真相"></canvas>
+<header class="hud">
+  <h1>眼动错觉实验室</h1>
+  <p>移动指针安放注视点 · 点击/轻触切换图案 · 空格暂停 · R 重置 · C 换图案 · P 换配色 · V 显示真相 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="seedbox"><span>种子</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="20260713" aria-label="种子编号（1–9 位数字）" /><button type="button" id="seedApply">应用</button></label>
+    <button type="button" id="randomSeed" title="随机生成一个新种子（决定起始图案与配色）">🎲 随机种子</button>
+    <button type="button" id="copySeed" title="复制带 ?seed= 的链接，别人打开看到同一幅错觉">🔗 复制种子链接</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>尺度</span><input id="scale" type="range" min="1" max="10" step="1" value="5" /><output id="scaleOut">5</output></label>
+    <label class="ctl"><span>对比度</span><input id="contrast" type="range" min="30" max="100" step="5" value="100" /><output id="contrastOut">100%</output></label>
+    <label class="ctl"><span>附加自转</span><input id="motion" type="range" min="0" max="100" step="5" value="0" /><output id="motionOut">0</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <button type="button" id="patternBtn" aria-pressed="false">切换图案</button>
+    <button type="button" id="reveal" aria-pressed="false">🕵️ 显示真相</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  "use strict";
+  // URL 参数：?seed=123456 决定起始图案、配色与注视线索；?shot=1 同步画好静帧
+  const params = new URLSearchParams(location.search);
+  const SHOT = params.get("shot") === "1";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR_CAP = 2;
+  const MAX_PARTICLES = 1600;                 // 每帧绘制的弧段/刻度（“粒子”）上限
+  const DEFAULT_SEED = 20260713;
+
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel"), seedInput = $("seed"), toggleBtn = $("toggle"), stat = $("stat"), toastEl = $("toast");
+  const revealBtn = $("reveal");
+  if (SHOT) document.body.classList.add("clean");
+
+  const PATTERNS = [
+    { name: "旋转蛇", hint: "盯住任意一点：静止的圆环会在余光里缓缓转动" },
+    { name: "咖啡墙", hint: "灰色的砖缝其实是平行的，看上去却在倾斜汇聚" },
+    { name: "赫尔曼栅格", hint: "白线的交叉口会闪出灰点，盯住哪一点哪一点就消失" },
+    { name: "弗雷泽螺旋", hint: "一圈圈同心圆被扭成螺旋——其实没有一个点是螺旋" }
+  ];
+  // 每套配色给出 墨色 dark、纸色 light、中间灰 mid 与“真相”标注色 accent
+  const PALETTES = [
+    { name: "经典", dark: [14, 14, 16], light: [244, 242, 238], mid: [128, 128, 132], accent: [224, 52, 52] },
+    { name: "靛蓝", dark: [16, 28, 86], light: [230, 238, 252], mid: [112, 128, 176], accent: [232, 84, 60] },
+    { name: "棕褐", dark: [48, 32, 18], light: [246, 234, 212], mid: [156, 130, 100], accent: [186, 44, 36] },
+    { name: "夜航", dark: [232, 236, 246], light: [16, 20, 32], mid: [104, 112, 136], accent: [255, 122, 96] }
+  ];
+
+  const state = {
+    seed: DEFAULT_SEED, pal: 0, pattern: 0, time: 0, phase: 0, paused: reduceMotion, dpr: 1, cw: 1, ch: 1, w: 0, h: 0,
+    scale: 5, contrast: 100, motion: 0, reveal: false,
+    pointer: { active: false, nx: 0.5, ny: 0.5, down: false }
+  };
+  let rafId = 0, lastT = 0, toastTimer = 0;
+
+  // ---------- 种子与随机数 ----------
+  function normalizeSeed(raw) {
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "").slice(0, 9);
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function hashSeed(text) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const makeRng = (seed, salt) => mulberry32(hashSeed(salt + ":" + seed));
+  const hash01 = (text) => hashSeed(text) / 4294967296;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  // ---------- 颜色工具 ----------
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const rgb = (c, alpha) => alpha == null
+    ? "rgb(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + ")"
+    : "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + alpha + ")";
+  // 对比度滑杆：把颜色向中灰拉近，错觉会随之变弱
+  const tone = (c, P, contrast) => mix(P.mid, c, contrast);
+
+  // ---------- 图案 1：旋转蛇（同心环 × 四段明暗循环） ----------
+  function drawSnakes(cx, cy, R, P, contrast, rot) {
+    const ringW = Math.max(6, R * 0.42 / (3 + state.scale));
+    const tones = [0, 0.30, 1, 0.68].map((t) => tone(mix(P.dark, P.light, t), P, contrast));
+    const rings = Math.floor(R / ringW);
+    ctx.save(); ctx.translate(cx, cy); ctx.lineCap = "butt";
+    let drawn = 0;
+    for (let k = 0; k < rings && drawn < MAX_PARTICLES; k++) {
+      const r = R - (k + 0.5) * ringW;
+      let m = Math.max(4, Math.round((2 * Math.PI * r) / (ringW * 2.2) / 4) * 4);
+      const step = Math.PI * 2 / m;
+      ctx.lineWidth = ringW + 0.6;
+      for (let i = 0; i < m && drawn < MAX_PARTICLES; i++) {
+        ctx.strokeStyle = rgb(tones[(i + k * 3) % 4]);
+        const a0 = rot + i * step + 0.008, a1 = rot + (i + 1) * step - 0.008;
+        ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke();
+        drawn++;
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- 图案 2：咖啡墙（错缝的砖 + 灰色砖缝） ----------
+  function drawCafe(cx, cy, cw, ch, P, contrast, phase) {
+    const rowH = Math.max(12, Math.min(cw, ch) / (7 + state.scale * 1.4));
+    const brickW = rowH * 2.3, mortar = Math.max(2, rowH * 0.16);
+    const scroll = phase * rowH * 0.6;
+    const ink = tone(P.dark, P, contrast), paper = tone(P.light, P, contrast), grout = tone(P.mid, P, contrast);
+    ctx.save(); ctx.fillStyle = rgb(grout); ctx.fillRect(0, 0, cw, ch);
+    const rows = Math.ceil(ch / rowH) + 3;
+    for (let j = -2; j < rows; j++) {
+      const y = j * rowH + (scroll % rowH);
+      const off = (j & 1) ? brickW / 2 : 0;
+      for (let i = -1; i < Math.ceil(cw / brickW) + 1; i++) {
+        const x = i * brickW + off - ((scroll * 1.0) % brickW);
+        ctx.fillStyle = rgb(((i + j) & 1) ? paper : ink);
+        ctx.fillRect(x + mortar / 2, y + mortar / 2, brickW - mortar, rowH - mortar);
+      }
+    }
+    // 再压一遍横向砖缝，保证灰线不断开
+    ctx.fillStyle = rgb(grout);
+    for (let j = -2; j < rows; j++) {
+      const y = j * rowH + (scroll % rowH);
+      ctx.fillRect(0, y - mortar / 2, cw, mortar);
+    }
+    ctx.restore();
+  }
+
+  // ---------- 图案 3：赫尔曼栅格 ----------
+  function drawGrid(cx, cy, cw, ch, P, contrast, phase) {
+    const n = 4 + Math.round(state.scale * 0.8);
+    const cell = Math.min(cw, ch) * 0.86 / n * 1.28;
+    const ink = tone(P.dark, P, contrast), paper = tone(P.light, P, contrast);
+    ctx.save(); ctx.fillStyle = rgb(paper); ctx.fillRect(0, 0, cw, ch);
+    const count = Math.max(5, Math.round(Math.max(cw, ch) / cell) + 2);
+    const startX = cx - Math.round(count / 2) * cell, startY = cy - Math.round(count / 2) * cell;
+    ctx.fillStyle = rgb(ink);
+    for (let i = 0; i < count; i++) {
+      for (let j = 0; j < count; j++) {
+        // 方块比格子小一圈，留下等宽的白线；奇数格略微错位制造“额外交点”
+        const x = startX + i * cell, y = startY + j * cell;
+        const gap = cell * 0.18;
+        ctx.fillRect(x + gap / 2, y + gap / 2, cell - gap, cell - gap);
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- 图案 4：弗雷泽螺旋（同心圆上的黑白刻度带） ----------
+  function drawFraser(cx, cy, R, P, contrast, rot) {
+    const rings = Math.max(6, Math.round(5 + state.scale * 0.9));
+    const d = R / rings, tickLen = d * 1.12, tilt = 0.52;
+    const dark = tone(P.dark, P, contrast), light = tone(P.light, P, contrast);
+    ctx.save(); ctx.translate(cx, cy); ctx.lineCap = "butt";
+    let drawn = 0;
+    for (let k = 0; k < rings && drawn < MAX_PARTICLES; k++) {
+      const r = (k + 0.5) * d;
+      const n = Math.max(10, Math.round(2 * Math.PI * r / (d * 0.72)));
+      ctx.lineWidth = Math.max(2, d * 0.34);
+      for (let i = 0; i < n && drawn < MAX_PARTICLES; i++) {
+        const ang = rot + i / n * Math.PI * 2;
+        const px = Math.cos(ang) * r, py = Math.sin(ang) * r;
+        const dir = ang + Math.PI / 2 + tilt;
+        const hx = Math.cos(dir) * tickLen * 0.5, hy = Math.sin(dir) * tickLen * 0.5;
+        ctx.strokeStyle = rgb(((i + k) & 1) ? dark : light);
+        ctx.beginPath(); ctx.moveTo(px - hx, py - hy); ctx.lineTo(px + hx, py + hy); ctx.stroke();
+        drawn++;
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- “真相”标注：用红线画出图案真实的骨架 ----------
+  function drawReveal(cx, cy, R, P) {
+    ctx.save();
+    ctx.strokeStyle = rgb(P.accent, 0.92);
+    ctx.lineWidth = Math.min(3, Math.max(1.5, R * 0.006));
+    const p = state.pattern;
+    if (p === 0 || p === 3) {
+      // 同心圆：弗雷泽螺旋模式里，红圈会证明它根本不是螺旋
+      const count = p === 0 ? Math.floor(R / Math.max(6, R * 0.42 / (3 + state.scale))) : Math.max(6, Math.round(5 + state.scale * 0.9));
+      for (let k = 0; k <= count; k++) {
+        const r = p === 0 ? R - k * (R / count) : k * (R / count);
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, r), 0, 6.283); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(cx, cy - R * 1.02); ctx.lineTo(cx, cy + R * 1.02); ctx.stroke();
+    } else if (p === 1) {
+      // 水平辅助线：咖啡墙的每一行砖其实都在同一水平线上
+      const rowH = Math.max(12, Math.min(state.cw, state.ch) / (7 + state.scale * 1.4));
+      for (let y = cy % rowH; y < state.ch; y += rowH) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(state.cw, y); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(state.cw, cy); ctx.stroke();
+    } else {
+      // 栅格模式：标出每个交点的真实位置，灰点是大脑“造”出来的
+      const n = 4 + Math.round(state.scale * 0.8);
+      const cell = Math.min(state.cw, state.ch) * 0.86 / n * 1.28;
+      ctx.fillStyle = rgb(P.accent, 0.95);
+      for (let i = -12; i <= 12; i++) for (let j = -12; j <= 12; j++) {
+        const x = cx + i * cell, y = cy + j * cell;
+        if (x < -10 || x > state.cw + 10 || y < -10 || y > state.ch + 10) continue;
+        ctx.beginPath(); ctx.arc(x, y, Math.min(3, cell * 0.045), 0, 6.283); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- 注视点：错觉需要眼睛“钉”在一个点上才最明显 ----------
+  function drawFixation(cx, cy, P) {
+    const x = state.pointer.active ? state.pointer.nx * state.cw : cx;
+    const y = state.pointer.active ? state.pointer.ny * state.ch : cy;
+    const big = state.pointer.down ? 15 : 11;
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.94)"; ctx.strokeStyle = "rgba(0,0,0,0.9)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, big * 0.42, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - big, y); ctx.lineTo(x + big, y); ctx.moveTo(x, y - big); ctx.lineTo(x, y + big); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- 绘制 ----------
+  function render() {
+    const P = PALETTES[state.pal], cw = state.cw, ch = state.ch;
+    const cx = cw * 0.5, cy = ch * 0.5, R = Math.min(cw, ch) * 0.43;
+    const contrast = state.contrast / 100;
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.fillStyle = rgb(tone(P.light, P, contrast));
+    ctx.fillRect(0, 0, cw, ch);
+    if (state.pattern === 0) drawSnakes(cx, cy, R, P, contrast, state.phase);
+    else if (state.pattern === 1) drawCafe(cx, cy, cw, ch, P, contrast, state.phase);
+    else if (state.pattern === 2) drawGrid(cx, cy, cw, ch, P, contrast, state.phase);
+    else drawFraser(cx, cy, R, P, contrast, state.phase);
+    if (state.reveal) drawReveal(cx, cy, R, P);
+    drawFixation(cx, cy, P);
+    syncStat();
+  }
+
+  function syncStat() {
+    stat.textContent = "图案：" + PATTERNS[state.pattern].name + " · " + PALETTES[state.pal].name
+      + (state.motion === 0 ? " · 图案完全静止" : " · 附加自转 " + state.motion + "%")
+      + (reduceMotion && !SHOT ? " · 静帧" : "");
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w !== state.w || h !== state.h) { state.w = w; state.h = h; canvas.width = w; canvas.height = h; }
+    state.dpr = dpr; state.cw = cw; state.ch = ch;
+  }
+
+  // ---------- 模拟：默认不推进自变量，只有“附加自转”滑杆 > 0 时 phase 才变化 ----------
+  function step(dt) {
+    state.time += dt;
+    if (state.motion > 0) {
+      const w = 0.35 * (state.motion / 100);
+      state.phase += dt * (state.pattern === 1 ? 0.55 : 1) * w;
+    }
+  }
+
+  // ---------- 动画 ----------
+  function animating() { return !state.paused && !reduceMotion && !SHOT && !document.hidden && state.motion > 0; }
+  function schedule() {
+    if (rafId) return;
+    if (!animating()) { cancelLoop(); return; }
+    lastT = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    rafId = 0;
+    if (!animating()) return;
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    step(dt);
+    render();
+    rafId = requestAnimationFrame(frame);
+  }
+  function cancelLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+
+  // ---------- 控件 ----------
+  function syncOutputs() {
+    $("scaleOut").textContent = String(state.scale);
+    $("contrastOut").textContent = state.contrast + "%";
+    $("motionOut").textContent = state.motion === 0 ? "静止" : state.motion + "%";
+    syncStat();
+  }
+  function syncPauseUi() {
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+  }
+  function syncUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      history.replaceState(null, "", u.toString());
+    } catch (e) { /* 忽略 */ }
+  }
+  function applySeed(raw, announce) {
+    const seed = normalizeSeed(raw);
+    state.seed = seed || DEFAULT_SEED;
+    state.pal = state.seed % PALETTES.length;
+    state.pattern = Math.floor((seed % 991) / 991 * PATTERNS.length) % PATTERNS.length;
+    state.phase = 0; state.time = 0;
+    seedInput.value = String(state.seed);
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    render();
+    schedule();
+    if (!SHOT) syncUrl();
+    if (announce) toast("已应用种子 " + state.seed + "：" + PATTERNS[state.pattern].name);
+  }
+  function randomSeed() {
+    applySeed(100000 + Math.floor(Math.random() * 899999999), true);
+  }
+  async function copySeedLink() {
+    let link = "";
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      link = u.toString();
+    } catch (e) { link = location.href.split("?")[0].split("#")[0] + "?seed=" + state.seed; }
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(link); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch (e) { ok = false; }
+    }
+    toast(ok ? "种子链接已复制：打开就是同一幅眼动错觉" : "复制失败，请手动复制地址栏里的 ?seed=" + state.seed);
+  }
+  function resetAll() {
+    state.phase = 0; state.time = 0;
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    render();
+    schedule();
+  }
+  function togglePause() {
+    if (SHOT) return;
+    state.paused = !state.paused;
+    syncPauseUi();
+    schedule();
+  }
+  function nextPattern() {
+    state.pattern = (state.pattern + 1) % PATTERNS.length;
+    state.phase = 0;
+    render();
+    toast(PATTERNS[state.pattern].name + "：" + PATTERNS[state.pattern].hint);
+  }
+
+  $("seedApply").addEventListener("click", () => applySeed(seedInput.value, true));
+  seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applySeed(seedInput.value, true); } });
+  $("randomSeed").addEventListener("click", randomSeed);
+  $("copySeed").addEventListener("click", copySeedLink);
+  $("scale").addEventListener("input", (e) => { state.scale = +e.target.value; syncOutputs(); render(); });
+  $("contrast").addEventListener("input", (e) => { state.contrast = +e.target.value; syncOutputs(); render(); });
+  $("motion").addEventListener("input", (e) => { state.motion = +e.target.value; syncOutputs(); schedule(); });
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => {
+    state.pal = (state.pal + 1) % PALETTES.length;
+    syncOutputs(); render();
+  });
+  $("patternBtn").addEventListener("click", nextPattern);
+  revealBtn.addEventListener("click", () => {
+    state.reveal = !state.reveal;
+    revealBtn.setAttribute("aria-pressed", String(state.reveal));
+    render();
+    if (state.reveal) toast("红色是图案真实的骨架：圆圈、水平线与交点");
+  });
+
+  // ---------- 指针交互（鼠标 / 触摸 / 笔）：移动安放注视点，点击切换图案 ----------
+  function setPointer(e) {
+    state.pointer.nx = e.clientX / state.cw;
+    state.pointer.ny = e.clientY / state.ch;
+  }
+  let downAt = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    state.pointer.active = true; state.pointer.down = true;
+    setPointer(e);
+    downAt = { x: e.clientX, y: e.clientY, t: performance.now() };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    render();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" || state.pointer.down) {
+      state.pointer.active = true;
+      setPointer(e);
+      render();
+    }
+  });
+  function endPointer(e) {
+    state.pointer.down = false;
+    if (!e || e.pointerType !== "mouse") state.pointer.active = false;
+    try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    // 轻点（没有拖动、时间很短）才算“切换图案”，避免拖注视点时误触
+    if (e && downAt && e.type === "pointerup") {
+      const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+      if (moved < 8 && performance.now() - downAt.t < 350) nextPattern();
+    }
+    downAt = null;
+    render();
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.pointer.active = false; render(); } });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "c" || e.key === "C") nextPattern();
+    else if (e.key === "p" || e.key === "P") $("palette").click();
+    else if (e.key === "v" || e.key === "V") revealBtn.click();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  // ---------- 尺寸变化 / 页面隐藏时暂停 ----------
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { resize(); render(); schedule(); }, 120);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelLoop();
+    else schedule();
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  const urlSeed = normalizeSeed(params.get("seed"));
+  state.seed = urlSeed || DEFAULT_SEED;
+  state.pal = state.seed % PALETTES.length;
+  state.pattern = Math.floor((state.seed % 991) / 991 * PATTERNS.length) % PATTERNS.length;
+  // shot 模式固定到最容易出图的“旋转蛇”
+  if (SHOT) { state.pattern = 0; state.pal = 0; state.reveal = false; }
+  seedInput.value = String(state.seed);
+  state.paused = reduceMotion && !SHOT;
+  syncOutputs();
+  syncPauseUi();
+  if (reduceMotion && !SHOT) {
+    stat.textContent = "已按「减少动态效果」显示静帧（错觉图案本来就是静止的）";
+    toggleBtn.title = "系统开启了减少动态效果；只有把「附加自转」调大才会出现真实运动";
+  }
+  if (!SHOT) syncUrl();
+  render();
+  schedule();
+})();
+</script>
+</body>
+</html>

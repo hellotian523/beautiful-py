@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 89 个精选与原创展示）
+## 📂 作品目录（共 93 个精选与原创展示）
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
 
@@ -23,7 +23,7 @@
 | **The Spirit — 3D 旋度噪声灵体** | [`web/the-spirit/index.html`](web/the-spirit/index.html) | [edankwan/The-Spirit](https://github.com/edankwan/The-Spirit) (★1.3k, MIT)。GPGPU FBO + 3D Curl-Noise + 空间实时体积阴影，几十万发光粒子在三维空间翻涌成烟雾灵体。 |
 | **Volumetric Flow — 三维体积粒子流** | [`web/volumetric-flow/index.html`](web/volumetric-flow/index.html) | [dli/flow](https://github.com/dli/flow) (★934, MIT)。GPU 实时解算矢量场流体碰撞与光晕散射，鼠标拖拽拉出如烟似绸的发光立体丝带。 |
 
-### 🌐 Web 交互视觉展示（63 个，支持 GitHub Pages 在线运行）
+### 🌐 Web 交互视觉展示（67 个，支持 GitHub Pages 在线运行）
 
 | 作品 | 路径 | 亮点说明 |
 | :--- | :--- | :--- |
@@ -90,6 +90,10 @@
 | **种子流场织带 · 种子积分流场** | [`web/seed-flowfield/index.html`](web/seed-flowfield/index.html) | 由种子决定的多频流场牵引上千条彩色丝线，沿场积分出绸缎般的拖尾；移动或按住指针会在附近卷出漩涡，滑杆调丝线数量、流场尺度、拖尾长度与流速，?seed= 链接可复现同一幅织带。 |
 | **种子星图引力 · 种子星座与引力透镜** | [`web/seed-constellation/index.html`](web/seed-constellation/index.html) | 种子在夜空中撒下 60–160 颗恒星，近邻自动连线成星座，星尘绕着各自的恒星旋转；移动或按住指针就像一枚引力透镜，把星与星尘牵向自己，滑杆调恒星数量、连线距离、指针引力与星速。 |
 | **种子谐摆沙画 · 阻尼摆李萨如曲线** | [`web/seed-harmonograph/index.html`](web/seed-harmonograph/index.html) | 几只由种子调校的阻尼摆合成横纵坐标，牵引发光画笔在深色纸面上从外圈缓缓绕向中心，划出越收越紧的谐摆曲线；按住拖动可拨动摆的相位重绘曲线，失谐、阻尼、速度与线宽皆可调。 |
+| **声谱花园 · 内置合成器的音乐可视化** | [`web/spectrum-garden/index.html`](web/spectrum-garden/index.html) | 内置合成器用种子排出一段循环乐句，64 段径向声谱随鼓点长成花瓣，节拍处喷出彩色光粒；点击加花，还能开启 Web Audio 真发声或接入麦克风。 |
+| **字阵潮汐 · 汉字密度画** | [`web/glyph-tide/index.html`](web/glyph-tide/index.html) | 整屏汉字按网格排开，三组行波叠加成起伏的浪面，每个格子只显示浪高对应的字，亮处浓密、暗处隐去；移动指针拨浪，按住拖动荡开涟漪。 |
+| **眼动错觉实验室 · 四幅静止的错觉画** | [`web/drift-illusion/index.html`](web/drift-illusion/index.html) | 旋转蛇、咖啡墙、赫尔曼栅格与弗雷泽螺旋：图案完全静止，却会因眼球微动在余光里旋转、倾斜、冒灰点或扭成螺旋；指针安放注视点，按「显示真相」用红色骨架揭穿错觉。 |
+| **地铁图生成器 · 程序化城市轨道图** | [`web/metro-atlas/index.html`](web/metro-atlas/index.html) | 输入种子就生成一座虚构城市的地铁图：八角走向的线路、自动合并的换乘站、穿城河道、图例与指北针，列车在线路上往返；移动指针高亮线路，点击车站查看信息。 |
 
 ### 🐍 Python 桌面动画展示（23 个，标准库 `turtle` & `tkinter`，零安装）
 
@@ -201,7 +205,7 @@ python run.py --build && python run.py --check         # 同步首页与 README 
 
 - **导出当前画面 PNG**：打开任意作品详情，点「⬇ 导出 PNG」。Web 作品先点「▶ 在线运行」，等画面出现在弹窗后再导出，会直接把当前 canvas 帧保存为 `<作品id>.png`；若作品尚未运行、没有 canvas、画布受跨域保护，或 WebGL 画面还没就绪，会给出对应提示（可点「↗ 全屏打开」后用系统截图）。Python 作品没有实时画布，会把代表预览图转成 PNG 下载。
 - **分享链接带作品参数**：打开任意作品时，地址栏会变成 `?work=<作品id>#<作品id>`（例如 `index.html?work=aurora_cosmos#aurora_cosmos`）；点「复制分享链接」复制完整 URL，发给别人打开即可直接定位并弹出该作品。旧的 `index.html#<作品id>` 哈希链接以及 `learn.html` 的跳转继续兼容；关闭详情后地址栏会自动清掉 `work` 参数与哈希。
-- **每日一作与随机一作**：首页顶部「每日一作」卡片按本地日期（`YYYY-MM-DD`）确定性挑选一件作品，同一天刷新或重开都不变，过了零点自动换新；「🎲 随机一作」按钮每次从全部 89 件作品里随机打开一件详情。
+- **每日一作与随机一作**：首页顶部「每日一作」卡片按本地日期（`YYYY-MM-DD`）确定性挑选一件作品，同一天刷新或重开都不变，过了零点自动换新；「🎲 随机一作」按钮每次从全部 93 件作品里随机打开一件详情。
 
 ---
 

@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>地铁图生成器 · Metro Atlas</title>
+<style>
+  :root { --bg:#d8d0bf; --panel:rgba(30,26,22,.86); --line:rgba(240,230,210,.26); --txt:#f7f1e3; --muted:#c4b9a4; --accent:#ffb454; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; z-index: 3; }
+  .hud h1 { font-size: clamp(17px, 2.5vw, 25px); letter-spacing: .02em; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 2px 16px rgba(0,0,0,.7); }
+  .hud p { color: #f3ecdc; font-size: 12.5px; margin-top: 3px; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 1px 8px rgba(0,0,0,.8); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(920px, calc(100vw - 20px)); max-height: min(48dvh, 330px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    backdrop-filter: blur(10px); display: grid; gap: 10px; z-index: 4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  .seedbox { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .seedbox input { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(24,20,16,.92); color: var(--txt); font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .seedbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(58,48,38,.85); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #1f1405; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px); z-index: 9;
+    background: rgba(24,20,16,.95); color: var(--txt); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.clean .hud, body.clean .panel, body.clean .toast { display: none !important; }
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 17px; }
+    .hud p { font-size: 11.5px; }
+    .panel { padding: 10px; gap: 8px; border-radius: 14px; }
+    .ctl { flex-basis: 46%; }
+    button { padding: 5px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="地铁图生成器：由种子生成一张八角走向的城市轨道交通图，三到六条线路穿过河道与站点，换乘站自动合并成圆环，列车在线路上往返行驶；移动指针高亮最近的线路，点击车站查看站名与换乘信息"></canvas>
+<header class="hud">
+  <h1>地铁图生成器</h1>
+  <p>移动指针高亮线路 · 点击车站查看信息 · 空格暂停 · R 重置 · N 换种子 · P 换配色 · L 站名 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="seedbox"><span>种子</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="20260712" aria-label="种子编号（1–9 位数字）" /><button type="button" id="seedApply">应用</button></label>
+    <button type="button" id="randomSeed" title="随机生成一个新种子，换一座城市">🎲 随机城市</button>
+    <button type="button" id="copySeed" title="复制带 ?seed= 的链接，别人打开得到同一张地铁图">🔗 复制种子链接</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>线路数</span><input id="lines" type="range" min="3" max="6" step="1" value="4" /><output id="linesOut">4</output></label>
+    <label class="ctl"><span>每线站数</span><input id="stations" type="range" min="5" max="14" step="1" value="9" /><output id="stationsOut">9</output></label>
+    <label class="ctl"><span>列车速度</span><input id="speed" type="range" min="20" max="160" step="5" value="80" /><output id="speedOut">0.8×</output></label>
+    <label class="ctl"><span>线宽</span><input id="width" type="range" min="2" max="8" step="1" value="4" /><output id="widthOut">4</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <button type="button" id="labels" aria-pressed="true">站名</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  "use strict";
+  // URL 参数：?seed=123456 固定整座城市（线路、站名、河流、配色）；?shot=1 同步预演固定步数后输出静帧
+  const params = new URLSearchParams(location.search);
+  const SHOT = params.get("shot") === "1";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR_CAP = 2;
+  const MAX_PARTICLES = 600;                 // 每帧绘制的圆点（车站圆点 + 列车光点）上限
+  const DEFAULT_SEED = 20260712;
+
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel"), seedInput = $("seed"), toggleBtn = $("toggle"), stat = $("stat"), toastEl = $("toast");
+  const labelsBtn = $("labels");
+  if (SHOT) document.body.classList.add("clean");
+
+  // 三套地图配色：desk 桌面色、paper 图纸色、ink 墨色、river 河道色、lines 线路色（最多 6 条）
+  const PALETTES = [
+    { name: "纸本", desk: [214, 206, 190], paper: [247, 242, 229], ink: [42, 40, 46], sub: [150, 142, 128], river: [168, 200, 216],
+      lines: [[214, 58, 52], [40, 110, 196], [242, 168, 30], [46, 158, 98], [146, 84, 200], [232, 110, 40]] },
+    { name: "夜航", desk: [8, 12, 26], paper: [18, 26, 46], ink: [232, 238, 250], sub: [110, 124, 156], river: [30, 62, 98],
+      lines: [[255, 96, 92], [86, 170, 255], [255, 204, 64], [74, 218, 150], [190, 130, 255], [255, 150, 80]] },
+    { name: "旧图", desk: [42, 28, 20], paper: [238, 222, 194], ink: [62, 44, 28], sub: [156, 132, 102], river: [170, 190, 160],
+      lines: [[178, 52, 40], [42, 96, 130], [206, 140, 36], [78, 118, 62], [120, 70, 130], [196, 96, 44]] }
+  ];
+
+  const MAP_W = 120, MAP_H = 78, MARGIN = 5, STEP = 4.2;
+  const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  const NAME_A = "东西南北新老大中小上中下兴安平宁和丰华光明山河湖海桥门湾园林城港青白红金玉龙凤云霞松柏梅兰竹菊";
+  const NAME_B = ["路", "街", "桥", "门", "湾", "园", "里", "广场", "大道", "公园", "码头", "中心", "新村", "湖畔", "岭", "港"];
+
+  const state = {
+    seed: DEFAULT_SEED, pal: 0, time: 0, paused: reduceMotion, dpr: 1, cw: 1, ch: 1, w: 0, h: 0,
+    lines: 4, stations: 9, speed: 80, width: 4, labels: true,
+    map: null, view: { s: 1, ox: 0, oy: 0 },
+    pointer: { active: false, nx: 0.5, ny: 0.5, down: false, mx: 0, my: 0 },
+    hoverLine: -1, hoverStation: null, selected: null, selectTime: 0
+  };
+  let rafId = 0, lastT = 0, toastTimer = 0, rebuildTimer = 0;
+
+  // ---------- 种子与随机数 ----------
+  function normalizeSeed(raw) {
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "").slice(0, 9);
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function hashSeed(text) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const makeRng = (seed, salt) => mulberry32(hashSeed(salt + ":" + seed));
+  const hash01 = (text) => hashSeed(text) / 4294967296;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  // ---------- 城市生成 ----------
+  function makeNames(rng, count) {
+    const used = new Set(), out = [];
+    let guard = 0;
+    while (out.length < count && guard < count * 40) {
+      guard++;
+      const a = NAME_A.charAt(Math.floor(rng() * NAME_A.length));
+      const b = NAME_B[Math.floor(rng() * NAME_B.length)];
+      // 偶尔加个“方位前缀”，站名更像真城市
+      const pre = rng() < 0.28 ? ["新", "老", "大", "小", "上", "下"][Math.floor(rng() * 6)] : "";
+      const name = pre + a + b;
+      if (used.has(name)) continue;
+      used.add(name); out.push(name);
+    }
+    while (out.length < count) out.push("站" + out.length);
+    return out;
+  }
+
+  function buildMap() {
+    const rng = makeRng(state.seed, "metro-city");
+    const lineCount = Math.max(3, Math.min(6, state.lines));
+    const nSt = Math.max(5, Math.min(14, state.stations));
+    const river = {
+      y: MAP_H * (0.30 + rng() * 0.40), amp: 3 + rng() * 5,
+      freq: 0.05 + rng() * 0.03, ph: rng() * 6.283, w: 2.6 + rng() * 2.2
+    };
+    const names = makeNames(rng, lineCount * nSt);
+    let nameIdx = 0;
+    const lines = [];
+
+    for (let li = 0; li < lineCount; li++) {
+      // 起点放在四条边之一，朝向大致穿过整张图
+      const side = (li + Math.floor(rng() * 2)) % 4;
+      let x, y, dir;
+      const lo = MARGIN + 4, hiX = MAP_W - MARGIN - 4, hiY = MAP_H - MARGIN - 4;
+      if (side === 0) { x = lo + rng() * 8; y = (lo + 4) + rng() * (hiY - lo - 8); dir = rng() < 0.55 ? 0 : (rng() < 0.5 ? 1 : 7); }
+      else if (side === 2) { x = hiX - rng() * 8; y = (lo + 4) + rng() * (hiY - lo - 8); dir = rng() < 0.55 ? 4 : (rng() < 0.5 ? 3 : 5); }
+      else if (side === 1) { y = lo + rng() * 7; x = (lo + 4) + rng() * (hiX - lo - 8); dir = rng() < 0.55 ? 2 : (rng() < 0.5 ? 1 : 3); }
+      else { y = hiY - rng() * 7; x = (lo + 4) + rng() * (hiX - lo - 8); dir = rng() < 0.55 ? 6 : (rng() < 0.5 ? 5 : 7); }
+      const pts = [{ x, y, name: names[nameIdx++ % names.length], line: li, idx: 0 }];
+      let guard = 0;
+      while (pts.length < nSt && guard < nSt * 30) {
+        guard++;
+        // 选方向：约 58% 保持直行，其余转 45° 或 90°
+        let cand = dir;
+        const r = rng();
+        if (r > 0.58) {
+          const delta = r > 0.86 ? (rng() < 0.5 ? 2 : -2) : (rng() < 0.5 ? 1 : -1);
+          cand = (dir + delta + 8) % 8;
+        }
+        let len = STEP * (0.9 + rng() * 0.35);
+        let nx = x + DIRS[cand][0] * len, ny = y + DIRS[cand][1] * len;
+        if (nx < lo || nx > hiX || ny < lo || ny > hiY) {
+          // 快要出界：在不出界的方向里挑一个最接近当前朝向、且不是原路返回的
+          let best = -1, bestScore = 99;
+          for (let d = 0; d < 8; d++) {
+            const tx = x + DIRS[d][0] * len, ty = y + DIRS[d][1] * len;
+            if (tx < lo || tx > hiX || ty < lo || ty > hiY) continue;
+            const diff = Math.min((d - dir + 8) % 8, (dir - d + 8) % 8);
+            if (diff === 0 || diff === 4) continue;
+            if (diff < bestScore) { bestScore = diff; best = d; }
+          }
+          if (best < 0) break;
+          cand = best;
+          nx = x + DIRS[cand][0] * len; ny = y + DIRS[cand][1] * len;
+        }
+        dir = cand;
+        x = Math.round(nx * 4) / 4; y = Math.round(ny * 4) / 4;
+        pts.push({ x, y, name: names[nameIdx++ % names.length], line: li, idx: pts.length });
+      }
+      lines.push({ id: li, pts, train: { dist: rng(), dir: 1 } });
+    }
+
+    // 换乘站合并：不同线路中距离很近的车站归为同一簇，位置取平均（并集查集）
+    const all = [];
+    lines.forEach((ln) => ln.pts.forEach((p) => { p.parent = p; all.push(p); }));
+    const find = (p) => { while (p.parent !== p) { p.parent = p.parent.parent; p = p.parent; } return p; };
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i], b = all[j];
+        if (a.line === b.line) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 2.3) {
+          const ra = find(a), rb = find(b);
+          if (ra !== rb) rb.parent = ra;
+        }
+      }
+    }
+    const clusters = new Map();
+    all.forEach((p) => {
+      const root = find(p);
+      if (!clusters.has(root)) clusters.set(root, []);
+      clusters.get(root).push(p);
+    });
+    const stations = [];
+    let interchanges = 0;
+    clusters.forEach((members) => {
+      const lineSet = new Set(members.map((m) => m.line));
+      const mx = members.reduce((s, m) => s + m.x, 0) / members.length;
+      const my = members.reduce((s, m) => s + m.y, 0) / members.length;
+      // 吸附到 0.5 网格，保持八角走向的整齐感
+      const sx = Math.round(mx * 2) / 2, sy = Math.round(my * 2) / 2;
+      const st = {
+        x: sx, y: sy, name: members[0].name, lines: Array.from(lineSet), isInterchange: lineSet.size > 1,
+        id: stations.length, labelSide: 0, linesText: ""
+      };
+      if (st.isInterchange) interchanges++;
+      stations.push(st);
+      members.forEach((m) => { m.x = sx; m.y = sy; m.station = st; });
+    });
+    // 给线路上的每个点挂上合并后的车站对象（同一条线路内若两点被并进同一簇，去重以免列车停留）
+    lines.forEach((ln) => {
+      const seq = [];
+      ln.pts.forEach((p) => {
+        const st = p.station;
+        if (seq.length && seq[seq.length - 1] === st) return;
+        if (st.lines.length > 1 && seq.includes(st)) return;   // 环回同一个换乘站时跳过，避免折返
+        seq.push(st);
+      });
+      ln.stops = seq;
+      ln.cum = [0];
+      for (let i = 1; i < seq.length; i++) ln.cum.push(ln.cum[i - 1] + Math.hypot(seq[i].x - seq[i - 1].x, seq[i].y - seq[i - 1].y));
+      ln.length = ln.cum[ln.cum.length - 1] || 1;
+      ln.from = seq[0]; ln.to = seq[seq.length - 1];
+    });
+    // 站名唯一化（换乘簇取第一个成员的名字，重名时加序号）
+    const seen = new Map();
+    stations.forEach((st) => {
+      const c = seen.get(st.name) || 0;
+      seen.set(st.name, c + 1);
+      if (c > 0) st.name = st.name + (c + 1) + "站";
+      st.linesText = st.lines.map((i) => (i + 1) + " 号线").join(" / ");
+    });
+    state.map = { lines, stations, river, interchanges, lineCount };
+  }
+
+  // 列车沿线路往返；返回 {x, y, dx, dy}
+  function trainAt(ln, ti, t) {
+    const base = ln.train.dist;
+    const v = 0.021 * (state.speed / 80) * (0.8 + hash01(state.seed + ":tv:" + ln.id + ":" + ti) * 0.4);
+    const raw = (base + t * v * ln.train.dir + ti * 0.37) % 2;
+    const u = raw < 0 ? raw + 2 : raw;
+    const ping = u <= 1 ? u : 2 - u;                 // 0..1 往返
+    const d = ping * ln.length;
+    let i = 1;
+    while (i < ln.cum.length - 1 && ln.cum[i] < d) i++;
+    const a = ln.stops[i - 1], b = ln.stops[i];
+    const seg = (ln.cum[i] - ln.cum[i - 1]) || 1;
+    const f = Math.max(0, Math.min(1, (d - ln.cum[i - 1]) / seg));
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, dx: (b.x - a.x) / seg, dy: (b.y - a.y) / seg, moving: u > 0.04 && u < 0.96 };
+  }
+
+  // ---------- 视图变换 ----------
+  function computeView() {
+    // 缩略图模式（body.clean，没有 HUD 与面板）把留白收小，让图纸占满画面
+    const padX = Math.max(14, state.cw * 0.03);
+    const padTop = SHOT ? 22 : Math.max(58, state.ch * 0.11);
+    const padBottom = SHOT ? 22 : Math.max(150, state.ch * 0.26);
+    const availW = state.cw - padX * 2, availH = Math.max(80, state.ch - padTop - padBottom);
+    const s = Math.min(availW / MAP_W, availH / MAP_H);
+    state.view = { s, ox: (state.cw - MAP_W * s) / 2, oy: padTop + (availH - MAP_H * s) / 2 };
+  }
+  const toPx = (x, y) => [state.view.ox + x * state.view.s, state.view.oy + y * state.view.s];
+  const toMap = (px, py) => [(px - state.view.ox) / state.view.s, (py - state.view.oy) / state.view.s];
+
+  // ---------- 绘制 ----------
+  const rgb = (c, a) => a == null ? "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")" : "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+  function render() {
+    const P = PALETTES[state.pal], M = state.map;
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    // 桌面底色
+    const desk = ctx.createLinearGradient(0, 0, state.cw, state.ch);
+    desk.addColorStop(0, rgb(mix(P.desk, P.paper, 0.10)));
+    desk.addColorStop(1, rgb(mix(P.desk, [0, 0, 0], 0.18)));
+    ctx.fillStyle = desk;
+    ctx.fillRect(0, 0, state.cw, state.ch);
+    if (!M) return;
+
+    const s = state.view.s;
+    ctx.save();
+    ctx.translate(state.view.ox, state.view.oy);
+    ctx.scale(s, s);
+
+    // 图纸：圆角矩形 + 阴影
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = 26 / s; ctx.shadowOffsetY = 10 / s;
+    ctx.fillStyle = rgb(P.paper);
+    roundRect(0, 0, MAP_W, MAP_H, 2.2); ctx.fill();
+    ctx.restore();
+
+    // 图纸裁剪区域内的底纹
+    ctx.save();
+    roundRect(0, 0, MAP_W, MAP_H, 2.2); ctx.clip();
+    // 点阵网格
+    ctx.fillStyle = rgb(P.sub, 0.34);
+    for (let gx = 6; gx < MAP_W; gx += 4) for (let gy = 4; gy < MAP_H; gy += 4) ctx.fillRect(gx - 0.14, gy - 0.14, 0.28, 0.28);
+    // 河道：一条正弦带，从左到右穿过城市
+    ctx.strokeStyle = rgb(P.river, 0.78);
+    ctx.lineWidth = M.river.w; ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let x = -6; x <= MAP_W + 6; x += 3) {
+      const y = M.river.y + Math.sin(x * M.river.freq + M.river.ph) * M.river.amp * 0.5 + Math.sin(x * M.river.freq * 2.3 + M.river.ph * 1.7) * M.river.amp * 0.18;
+      if (x === -6) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    // 河道高光
+    ctx.strokeStyle = rgb(mix(P.river, [255, 255, 255], 0.45), 0.4);
+    ctx.lineWidth = Math.max(0.4, M.river.w * 0.16);
+    ctx.stroke();
+    ctx.restore();
+
+    // 线路：白色描边打底，再画彩色线
+    const dim = state.hoverLine >= 0;
+    const lineW = 0.7 + state.width * 0.22;
+    for (let pass = 0; pass < 2; pass++) {
+      M.lines.forEach((ln, li) => {
+        const focus = !dim || state.hoverLine === li;
+        const col = P.lines[li % P.lines.length];
+        ctx.lineJoin = "round"; ctx.lineCap = "round";
+        ctx.beginPath();
+        ln.stops.forEach((st, i) => { if (i === 0) ctx.moveTo(st.x, st.y); else ctx.lineTo(st.x, st.y); });
+        if (pass === 0) {
+          ctx.strokeStyle = rgb(P.paper, 0.96);
+          ctx.lineWidth = lineW + 0.9;
+        } else {
+          ctx.strokeStyle = rgb(col, focus ? 1 : 0.22);
+          ctx.lineWidth = state.hoverLine === li ? lineW + 0.35 : lineW;
+        }
+        ctx.stroke();
+        // 末端“终点站”短杠：垂直于最后一段的小横条
+        if (pass === 1) {
+          [0, ln.stops.length - 1].forEach((ei) => {
+            const st = ln.stops[ei], nb = ln.stops[ei === 0 ? 1 : ei - 1];
+            if (!nb || nb === st) return;
+            const dx = st.x - nb.x, dy = st.y - nb.y, d = Math.hypot(dx, dy) || 1;
+            const nx = -dy / d, ny = dx / d;
+            ctx.strokeStyle = rgb(col, focus ? 1 : 0.22);
+            ctx.lineWidth = lineW * 0.7; ctx.lineCap = "butt";
+            ctx.beginPath();
+            ctx.moveTo(st.x - nx * 1.25, st.y - ny * 1.25); ctx.lineTo(st.x + nx * 1.25, st.y + ny * 1.25);
+            ctx.stroke();
+          });
+        }
+      });
+    }
+
+    // 车站圆点（受 MAX_PARTICLES 上限约束）
+    let drawn = 0;
+    M.stations.forEach((st) => {
+      if (drawn >= MAX_PARTICLES) return;
+      const focus = !dim || st.lines.some((li) => li === state.hoverLine);
+      const isSel = state.selected === st.id;
+      const isHover = state.hoverStation === st.id;
+      const r = (st.isInterchange ? 1.75 : 0.95) * (isHover || isSel ? 1.25 : 1);
+      ctx.beginPath(); ctx.arc(st.x, st.y, r, 0, 6.283);
+      ctx.fillStyle = rgb(P.paper, focus ? 1 : 0.35); ctx.fill();
+      ctx.lineWidth = st.isInterchange ? 0.75 : 0.55;
+      ctx.strokeStyle = rgb(P.ink, focus ? 0.95 : 0.25); ctx.stroke();
+      if (st.lines.length >= 3) { ctx.beginPath(); ctx.arc(st.x, st.y, r * 0.55, 0, 6.283); ctx.stroke(); }
+      drawn++;
+    });
+
+    // 选中的车站：一圈脉冲光环
+    if (state.selected != null && M.stations[state.selected]) {
+      const st = M.stations[state.selected];
+      const pulse = 0.5 + 0.5 * Math.sin((state.time - state.selectTime) * 4.2);
+      ctx.strokeStyle = rgb(P.ink, 0.25 + pulse * 0.5);
+      ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.arc(st.x, st.y, 2.6 + pulse * 1.5, 0, 6.283); ctx.stroke();
+    }
+
+    // 列车：每条线两列（往返对开），画成带白边的色块圆点
+    M.lines.forEach((ln, li) => {
+      const focus = !dim || state.hoverLine === li;
+      const col = P.lines[li % P.lines.length];
+      for (let ti = 0; ti < 2; ti++) {
+        const tr = trainAt(ln, ti, state.time);
+        if (!tr.moving || drawn >= MAX_PARTICLES) continue;
+        ctx.save();
+        ctx.translate(tr.x, tr.y); ctx.rotate(Math.atan2(tr.dy, tr.dx));
+        ctx.fillStyle = rgb(P.paper, focus ? 1 : 0.3);
+        roundRect(-2.1, -1.45, 4.2, 2.9, 1.4); ctx.fill();
+        ctx.fillStyle = rgb(col, focus ? 1 : 0.25);
+        roundRect(-1.65, -1.0, 3.3, 2.0, 1.0); ctx.fill();
+        ctx.restore();
+        drawn++;
+      }
+    });
+
+    // 站名：换乘站与终点站；`站名` 按钮可关（缩略图模式不画中文站名，避免无中文字体的无头环境出现方框）
+    if (state.labels && !SHOT) {
+      ctx.fillStyle = rgb(P.ink, 0.92);
+      ctx.font = "600 2.1px 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      const labeled = new Set();
+      M.lines.forEach((ln) => { labeled.add(ln.from); labeled.add(ln.to); });
+      M.stations.forEach((st) => { if (st.isInterchange) labeled.add(st); });
+      let count = 0;
+      M.stations.forEach((st) => {
+        if (!labeled.has(st) || count >= 46) return;
+        count++;
+        const focus = !dim || st.lines.some((li) => li === state.hoverLine);
+        ctx.fillStyle = rgb(P.ink, focus ? 0.92 : 0.3);
+        const ty = st.y < MAP_H * 0.16 ? st.y + 2.3 : st.y - 4.4;     // 贴近上边缘的站名放到下方
+        ctx.fillText(st.name, st.x, ty);
+      });
+    }
+
+    // 图框与左上角图名、右上角图例（画在图纸内）
+    ctx.strokeStyle = rgb(P.ink, 0.85); ctx.lineWidth = 0.55;
+    roundRect(0.6, 0.6, MAP_W - 1.2, MAP_H - 1.2, 1.9); ctx.stroke();
+    ctx.strokeStyle = rgb(P.ink, 0.3); ctx.lineWidth = 0.25;
+    roundRect(1.5, 1.5, MAP_W - 3, MAP_H - 3, 1.3); ctx.stroke();
+    ctx.fillStyle = rgb(P.ink, 0.92);
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.font = "700 3.4px Georgia, 'Times New Roman', 'Songti SC', serif";
+    ctx.fillText("METRO ATLAS", 4, 3.6);
+    ctx.font = "500 1.9px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.fillStyle = rgb(P.ink, 0.7);
+    ctx.fillText(SHOT
+      ? "CITY No." + state.seed + " · " + M.lineCount + " LINES · " + M.stations.length + " STOPS · " + M.interchanges + " HUBS"
+      : "第 " + state.seed + " 号城市 · " + M.lineCount + " 线 " + M.stations.length + " 站 · 换乘 " + M.interchanges + " 处", 4, 8);
+
+    // 图例（右上角，竖排）：色块 + 线路名（起点—终点）
+    const lx = MAP_W - 31, ly = 4.2;
+    ctx.fillStyle = rgb(P.paper, 0.82);
+    roundRect(lx - 2.2, ly - 1.4, 29, 3.4 + M.lines.length * 3.1, 1.2); ctx.fill();
+    ctx.strokeStyle = rgb(P.ink, 0.28); ctx.lineWidth = 0.22; ctx.stroke();
+    ctx.font = "600 1.9px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.textBaseline = "middle";
+    M.lines.forEach((ln, li) => {
+      const y = ly + 1.5 + li * 3.1;
+      ctx.fillStyle = rgb(P.lines[li % P.lines.length], state.hoverLine < 0 || state.hoverLine === li ? 1 : 0.3);
+      roundRect(lx, y - 0.65, 3.2, 1.3, 0.65); ctx.fill();
+      ctx.fillStyle = rgb(P.ink, 0.9);
+      ctx.textAlign = "left";
+      ctx.fillText(SHOT
+        ? "LINE " + (li + 1) + " · " + String.fromCharCode(65 + li) + " — " + String.fromCharCode(65 + li) + "′"
+        : (li + 1) + " 号线 · " + ln.from.name + "—" + ln.to.name, lx + 4.4, y + 0.1);
+    });
+
+    // 指北针（左下角）：先垫一块纸色圆盘，线路从底下穿过也不影响辨认
+    const nx = 7.5, ny = MAP_H - 8.5;
+    ctx.fillStyle = rgb(P.paper, 0.94);
+    ctx.beginPath(); ctx.arc(nx, ny, 4.3, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = rgb(P.ink, 0.35); ctx.lineWidth = 0.28;
+    ctx.beginPath(); ctx.arc(nx, ny, 4.3, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = rgb(P.ink, 0.6); ctx.lineWidth = 0.3;
+    ctx.beginPath(); ctx.arc(nx, ny, 3.2, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = rgb(P.ink, 0.85);
+    ctx.beginPath(); ctx.moveTo(nx, ny - 3.4); ctx.lineTo(nx + 1.05, ny + 0.6); ctx.lineTo(nx - 1.05, ny + 0.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rgb(P.ink, 0.4);
+    ctx.beginPath(); ctx.moveTo(nx, ny + 3.2); ctx.lineTo(nx + 1.05, ny + 0.6); ctx.lineTo(nx - 1.05, ny + 0.6); ctx.closePath(); ctx.fill();
+    ctx.font = "700 2px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillStyle = rgb(P.ink, 0.85);
+    ctx.fillText("N", nx, ny - 3.9);
+
+    ctx.restore();
+    syncStat();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y); ctx.arcTo(x + w, y, x + w, y + rr, rr);
+    ctx.lineTo(x + w, y + h - rr); ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+    ctx.lineTo(x + rr, y + h); ctx.arcTo(x, y + h, x, y + h - rr, rr);
+    ctx.lineTo(x, y + rr); ctx.arcTo(x, y, x + rr, y, rr);
+    ctx.closePath();
+  }
+
+  function syncStat() {
+    const M = state.map;
+    if (!M) return;
+    stat.textContent = "城市 " + state.seed + " · " + M.lineCount + " 线 " + M.stations.length + " 站 · 换乘 " + M.interchanges
+      + " · " + PALETTES[state.pal].name + (reduceMotion && !SHOT ? " · 静帧" : "");
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w !== state.w || h !== state.h) { state.w = w; state.h = h; canvas.width = w; canvas.height = h; }
+    state.dpr = dpr; state.cw = cw; state.ch = ch;
+    computeView();
+  }
+
+  // ---------- 模拟 ----------
+  function step(dt) {
+    state.time += dt;
+    // 指针悬停/选中检测（静止时也能响应，因为指针坐标换算不依赖时间）
+    updateHover();
+  }
+
+  function updateHover() {
+    const M = state.map;
+    if (!M || !state.pointer.active || SHOT) { state.hoverLine = -1; state.hoverStation = null; return; }
+    const rect = canvas.getBoundingClientRect();
+    const [mx, my] = toMap(state.pointer.mx - rect.left, state.pointer.my - rect.top);
+    // 最近车站
+    let bestSt = null, bestD = 3.4;
+    M.stations.forEach((st) => {
+      const d = Math.hypot(st.x - mx, st.y - my);
+      if (d < bestD) { bestD = d; bestSt = st; }
+    });
+    state.hoverStation = bestSt ? bestSt.id : null;
+    // 最近线路（点到线段的距离）
+    let bestLine = -1, bestLd = 3.2;
+    M.lines.forEach((ln, li) => {
+      for (let i = 1; i < ln.stops.length; i++) {
+        const a = ln.stops[i - 1], b = ln.stops[i];
+        const d = segDist(mx, my, a.x, a.y, b.x, b.y);
+        if (d < bestLd) { bestLd = d; bestLine = li; }
+      }
+    });
+    state.hoverLine = bestLine;
+  }
+  function segDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+    return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  }
+
+  // 从种子重建整座城市
+  function rebuild() {
+    buildMap();
+    updateHover();
+    render();
+    // 悬停命中的换乘站与线路在重建后可能失效
+    if (state.selected != null && !state.map.stations[state.selected]) state.selected = null;
+  }
+
+  // ---------- 动画 ----------
+  function animating() { return !state.paused && !reduceMotion && !SHOT && !document.hidden; }
+  function schedule() {
+    if (rafId || !animating()) return;
+    lastT = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    rafId = 0;
+    if (!animating()) return;
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    step(dt);
+    render();
+    rafId = requestAnimationFrame(frame);
+  }
+  function cancelLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+  function drawAfterRebuild() { if (animating()) schedule(); else cancelLoop(); }
+
+  // ---------- 控件 ----------
+  function syncOutputs() {
+    $("linesOut").textContent = String(state.lines);
+    $("stationsOut").textContent = String(state.stations);
+    $("speedOut").textContent = (state.speed / 100).toFixed(1) + "×";
+    $("widthOut").textContent = String(state.width);
+    syncStat();
+  }
+  function syncPauseUi() {
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+  }
+  function syncUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      history.replaceState(null, "", u.toString());
+    } catch (e) { /* 忽略 */ }
+  }
+  function applySeed(raw, announce) {
+    const seed = normalizeSeed(raw);
+    state.seed = seed || DEFAULT_SEED;
+    state.pal = state.seed % PALETTES.length;
+    state.selected = null;
+    seedInput.value = String(state.seed);
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    rebuild();
+    drawAfterRebuild();
+    if (!SHOT) syncUrl();
+    if (announce) toast("已切换到第 " + state.seed + " 号城市");
+  }
+  function randomSeed() {
+    applySeed(100000 + Math.floor(Math.random() * 899999999), true);
+  }
+  async function copySeedLink() {
+    let link = "";
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      link = u.toString();
+    } catch (e) { link = location.href.split("?")[0].split("#")[0] + "?seed=" + state.seed; }
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(link); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch (e) { ok = false; }
+    }
+    toast(ok ? "种子链接已复制：打开就是同一张地铁图" : "复制失败，请手动复制地址栏里的 ?seed=" + state.seed);
+  }
+  function resetAll() {
+    state.time = (SHOT || reduceMotion) ? 18 : 0;
+    state.selected = null;
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    rebuild();
+    drawAfterRebuild();
+  }
+  function togglePause() {
+    if (SHOT) return;
+    state.paused = !state.paused;
+    syncPauseUi();
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function queueRebuild() {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(() => {
+      rebuild();
+      drawAfterRebuild();
+    }, 110);
+  }
+
+  $("seedApply").addEventListener("click", () => applySeed(seedInput.value, true));
+  seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applySeed(seedInput.value, true); } });
+  $("randomSeed").addEventListener("click", randomSeed);
+  $("copySeed").addEventListener("click", copySeedLink);
+  $("lines").addEventListener("input", (e) => { state.lines = +e.target.value; $("linesOut").textContent = String(state.lines); queueRebuild(); });
+  $("stations").addEventListener("input", (e) => { state.stations = +e.target.value; $("stationsOut").textContent = String(state.stations); queueRebuild(); });
+  $("speed").addEventListener("input", (e) => { state.speed = +e.target.value; syncOutputs(); });
+  $("width").addEventListener("input", (e) => { state.width = +e.target.value; syncOutputs(); render(); });
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", () => {
+    state.pal = (state.pal + 1) % PALETTES.length;
+    syncOutputs(); render();
+  });
+  labelsBtn.addEventListener("click", () => {
+    state.labels = !state.labels;
+    labelsBtn.setAttribute("aria-pressed", String(state.labels));
+    render();
+  });
+
+  // ---------- 指针交互（鼠标 / 触摸 / 笔） ----------
+  function setPointer(e) {
+    state.pointer.mx = e.clientX; state.pointer.my = e.clientY;
+    state.pointer.nx = e.clientX / state.cw; state.pointer.ny = e.clientY / state.ch;
+  }
+  let downAt = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    state.pointer.active = true; state.pointer.down = true;
+    setPointer(e);
+    downAt = { x: e.clientX, y: e.clientY };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    updateHover(); render();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" || state.pointer.down) {
+      state.pointer.active = true;
+      setPointer(e);
+      updateHover();
+      if (!animating()) render();
+    }
+  });
+  function endPointer(e) {
+    state.pointer.down = false;
+    try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    if (e && downAt && e.type === "pointerup" && state.map) {
+      const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+      if (moved < 10) {
+        state.pointer.active = true; setPointer(e); updateHover();
+        if (state.hoverStation != null) {
+          const st = state.map.stations[state.hoverStation];
+          state.selected = st.id; state.selectTime = state.time;
+          toast("「" + st.name + "」 · " + st.linesText + (st.isInterchange ? " · 换乘站" : " · 普通站"));
+        } else {
+          state.selected = null;
+          toast("点在线路或车站上可查看信息");
+        }
+      }
+    }
+    if (!e || e.pointerType !== "mouse") state.pointer.active = false;
+    downAt = null;
+    updateHover();
+    render(); schedule();
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.pointer.active = false; updateHover(); render(); } });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "n" || e.key === "N") randomSeed();
+    else if (e.key === "p" || e.key === "P") $("palette").click();
+    else if (e.key === "l" || e.key === "L") labelsBtn.click();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  // ---------- 尺寸变化 / 页面隐藏时暂停 ----------
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { resize(); render(); drawAfterRebuild(); }, 120);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelLoop();
+    else { if (animating()) schedule(); }
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  const urlSeed = normalizeSeed(params.get("seed"));
+  state.seed = urlSeed || DEFAULT_SEED;
+  state.pal = state.seed % PALETTES.length;
+  seedInput.value = String(state.seed);
+  state.time = (SHOT || reduceMotion) ? 18 : 0;
+  state.paused = reduceMotion && !SHOT;
+  syncOutputs();
+  syncPauseUi();
+  rebuild();
+  if (reduceMotion && !SHOT) {
+    stat.textContent = "城市 " + state.seed + " · 已按「减少动态效果」显示静帧";
+    toggleBtn.title = "系统开启了减少动态效果，已显示静帧；点继续可让列车开动";
+  }
+  if (!SHOT) syncUrl();
+  drawAfterRebuild();
+})();
+</script>
+</body>
+</html>

@@ -1,11 +1,12 @@
-"""第 5 轮建立、第 6、7 轮增补：9 条学习路径的单一数据来源，由 apply_content.py 写入 gallery.json 的 `paths`。
+"""第 5 轮建立、第 6–9 轮增补：9 条学习路径的单一数据来源，由 apply_content.py 写入 gallery.json 的 `paths`。
 
 第 6 轮的 4 件 WebGL 着色器新作（polar_kaleidoscope / terrain_contours / sdf_raymarch / plasma_lamp）
 分别插进「曲线、对称与三维几何」与「3D 粒子与 WebGL 殿堂」两条路径；第 7 轮的 4 件「种子复现」作品
 （seed_flowfield / seed_harmonograph / seed_vines / seed_constellation）依次落在 canvas-basics、
 geometry-symmetry、fractals、physics-chaos 末尾；第 8 轮的 4 件 Python 桌面动画
 （logistic_bifurcation / newton_fractal 落在 fractals，magnetic_pendulum / heat_field 落在 physics-chaos）
-接在各自路径末尾。路径总数保持 9 条、每件恰好收录一次（共 89 步）。
+接在各自路径末尾；第 9 轮的 4 件 Web 原创作品分别落在 canvas-basics（声谱花园 / 字阵潮汐）、
+geometry-symmetry（眼动错觉实验室）与 algorithms（地铁图生成器）末尾。路径总数保持 9 条、每件恰好收录一次（共 93 步）。
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ PATHS = [
         "icon": "🎨",
         "title": "Canvas 生成艺术入门",
         "level": "入门",
-        "summary": "从静态纹样、层叠曲线到简单透视，先用 16 个零依赖 Canvas 小作品熟悉「一个 draw 循环 + 参数化几何」的创作方式；最后一站还会认识「种子 → 随机数 → 可复现画面」的写法。这一组几乎不需要数学基础，适合按顺序一路点开。",
+        "summary": "从静态纹样、层叠曲线到简单透视，先用 18 个零依赖 Canvas 小作品熟悉「一个 draw 循环 + 参数化几何」的创作方式；后半段还会认识「种子 → 随机数 → 可复现画面」的写法，并用一台小合成器和一整屏汉字做出音乐可视化与文字艺术。这一组几乎不需要数学基础，适合按顺序一路点开。",
         "steps": [
             ("gilded_dunes", "从最简单的正弦山脊开始，理解前后遮挡与循环动画。"),
             ("spiral_nebula", "把粒子放到旋臂方程上，第一次接触加色混合。"),
@@ -33,6 +34,8 @@ PATHS = [
             ("hilbert_light", "用递归生成希尔伯特曲线，让光沿空间填充路径行进。"),
             ("gyroscope_sphere", "把二维圆弧升级成球面大圆，第一次做三维透视旋转。"),
             ("seed_flowfield", "把种子变成流场与粒子起点，学会用拖尾和 URL 参数复现同一幅画。"),
+            ("spectrum_garden", "用确定性乐谱算出 64 段声谱，再把频段能量映射成花瓣与光粒；可选 Web Audio 真发声。"),
+            ("glyph_tide", "把浪高量化成字库索引，用整屏汉字画出三组行波叠加的潮汐。"),
         ],
     },
     {
@@ -40,7 +43,7 @@ PATHS = [
         "icon": "📐",
         "title": "曲线、对称与三维几何",
         "level": "进阶",
-        "summary": "从极坐标边界上的弦线、黄金角与谐振曲线出发，逐步过渡到莫比乌斯带、环面纽结与四维超立方体，最后升级成两件 WebGL 作品：极坐标万花筒与 SDF 光线步进雕塑。重点不是背公式，而是观察「同一套参数方程换个视角」会怎样改变画面。",
+        "summary": "从极坐标边界上的弦线、黄金角与谐振曲线出发，逐步过渡到莫比乌斯带、环面纽结与四维超立方体，升级成两件 WebGL 作品：极坐标万花筒与 SDF 光线步进雕塑，最后再用四幅静止图案做一个眼动错觉的实验。重点不是背公式，而是观察「同一套参数方程换个视角」会怎样改变画面。",
         "steps": [
             ("rose_chords", "七瓣边界 + 三层弦线，理解极坐标曲线如何直接决定图案。"),
             ("golden_bloom", "黄金角 137.5° 让种子自然排成向日葵的双向螺旋。"),
@@ -56,6 +59,7 @@ PATHS = [
             ("terrain_contours", "把噪声高度网格投影成三维山脉，再用 fwidth 画出等高线。"),
             ("sdf_raymarch", "从二维距离升级到三维 SDF 光线步进，加上软阴影与环境遮蔽。"),
             ("seed_harmonograph", "把多组阻尼正弦叠加成 x、y 坐标，参数曲线也能用种子调校。"),
+            ("drift_illusion", "旋转蛇、咖啡墙、赫尔曼栅格与弗雷泽螺旋：图案完全静止，错觉来自眼球的微动。"),
         ],
     },
     {
@@ -118,7 +122,7 @@ PATHS = [
         "icon": "🧩",
         "title": "算法与交互解谜",
         "level": "入门到进阶",
-        "summary": "把排序、迷宫、傅里叶变换、贝塞尔构造与光线反射做成能看、能点的玩具。建议先玩交互性最强的激光镜阵与排序之舞，再读傅里叶与 de Casteljau 的数学。",
+        "summary": "把排序、迷宫、傅里叶变换、贝塞尔构造、光线反射与程序化地铁图做成能看、能点的玩具。建议先玩交互性最强的激光镜阵与排序之舞，再读傅里叶与 de Casteljau 的数学。",
         "steps": [
             ("sorting_dance", "把排序写成生成器，逐步看清比较与交换。"),
             ("maze_solver", "DFS 凿墙生成完美迷宫，BFS 波前求最短路径。"),
@@ -126,6 +130,7 @@ PATHS = [
             ("fourier_wave", "旋转圆逐项叠加方波、锯齿波与三角波，用 RMS 误差看谐波数量怎样逼近理想波形。"),
             ("bezier_curve", "拖动控制点，看 de Casteljau 每层线性插值。"),
             ("laser_mirrors", "布置 / 与 \\ 镜面，把激光引向所有水晶。"),
+            ("metro_atlas", "八方向随机漫步生成线路，并集查集合并换乘站，再用累计弧长驱动列车。"),
         ],
     },
     {

@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>声谱花园 · Spectrum Garden</title>
+<style>
+  :root { --bg:#07061a; --panel:rgba(10,8,26,.84); --line:rgba(160,170,240,.24); --txt:#f1f3ff; --muted:#9aa3c8; --accent:#7de3ff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--txt); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); right: 16px; pointer-events: none; z-index: 3; }
+  .hud h1 { font-size: clamp(17px, 2.5vw, 25px); letter-spacing: .02em; text-shadow: 0 2px 16px rgba(0,0,0,.85); }
+  .hud p { color: var(--muted); font-size: 12.5px; margin-top: 3px; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+  .panel { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    width: min(920px, calc(100vw - 20px)); max-height: min(48dvh, 330px); overflow: auto;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    backdrop-filter: blur(10px); display: grid; gap: 10px; z-index: 4; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .ctl { display: flex; align-items: center; gap: 8px; flex: 1 1 170px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .ctl span { white-space: nowrap; color: var(--txt); }
+  .ctl output { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 44px; text-align: right; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 44px; accent-color: var(--accent); height: 22px; }
+  .seedbox { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .seedbox input { flex: 1 1 96px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: rgba(6,5,18,.9); color: var(--txt); font: 600 13px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+  .seedbox input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(24,24,58,.8); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] { background: var(--accent); color: #06131f; font-weight: 700; border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .toast { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translate(-50%, -12px); z-index: 9;
+    background: rgba(6,6,20,.94); color: var(--txt); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.clean .hud, body.clean .panel, body.clean .toast { display: none !important; }
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 17px; }
+    .hud p { font-size: 11.5px; }
+    .panel { padding: 10px; gap: 8px; border-radius: 14px; }
+    .ctl { flex-basis: 46%; }
+    button { padding: 5px 11px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="声谱花园：内置合成器循环演奏一段由种子决定的乐句，64 段径向声谱随低音鼓点长成花瓣，节拍处喷出彩色光粒；点击或拖动可加入高音和弦"></canvas>
+<header class="hud">
+  <h1>声谱花园</h1>
+  <p>点击/拖动加花 · 空格暂停 · R 重置 · P 换配色 · M 开关声音 · H 隐藏面板</p>
+</header>
+<section class="panel" id="panel" aria-label="参数控制">
+  <div class="row">
+    <label class="seedbox"><span>种子</span><input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="20260711" aria-label="种子编号（1–9 位数字）" /><button type="button" id="seedApply">应用</button></label>
+    <button type="button" id="randomSeed" title="随机生成一个新种子">🎲 随机种子</button>
+    <button type="button" id="copySeed" title="复制带 ?seed= 的链接，别人打开听到同一段乐句">🔗 复制种子链接</button>
+  </div>
+  <div class="row">
+    <label class="ctl"><span>节拍 BPM</span><input id="bpm" type="range" min="60" max="160" step="1" value="104" /><output id="bpmOut">104</output></label>
+    <label class="ctl"><span>和声层次</span><input id="complexity" type="range" min="1" max="5" step="1" value="3" /><output id="complexityOut">3</output></label>
+    <label class="ctl"><span>光粒数量</span><input id="count" type="range" min="40" max="420" step="20" value="220" /><output id="countOut">220</output></label>
+    <label class="ctl"><span>灵敏度</span><input id="gain" type="range" min="60" max="180" step="5" value="100" /><output id="gainOut">1.0×</output></label>
+  </div>
+  <div class="row">
+    <button type="button" id="toggle" aria-pressed="false">暂停</button>
+    <button type="button" id="reset">重置</button>
+    <button type="button" id="palette">切换配色</button>
+    <button type="button" id="soundBtn" aria-pressed="false">🔊 开启声音</button>
+    <button type="button" id="micBtn" aria-pressed="false">🎤 麦克风</button>
+    <span id="stat" style="color:var(--muted);font-size:12px;margin-left:auto"></span>
+  </div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  "use strict";
+  // URL 参数：?seed=123456 固定乐句、配色与光粒；?shot=1 同步预演固定步数后输出静帧
+  const params = new URLSearchParams(location.search);
+  const SHOT = params.get("shot") === "1";
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR_CAP = 2;
+  const MAX_PARTICLES = 420;
+  const BANDS = 64;
+  const DEFAULT_SEED = 20260711;
+
+  const canvas = document.getElementById("view");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const $ = (id) => document.getElementById(id);
+  const panel = $("panel"), seedInput = $("seed"), toggleBtn = $("toggle"), stat = $("stat"), toastEl = $("toast");
+  const soundBtn = $("soundBtn"), micBtn = $("micBtn");
+  if (SHOT) document.body.classList.add("clean");
+
+  // 配色：a/b/c 是三条色相轨道，glow 控制中心光晕亮度
+  const PALETTES = [
+    { name: "霓虹夜", bg: [7, 6, 26], a: 268, b: 190, c: 322, glow: 0.85 },
+    { name: "琥珀", bg: [20, 9, 6], a: 28, b: 48, c: 350, glow: 0.8 },
+    { name: "极光", bg: [4, 17, 17], a: 162, b: 192, c: 92, glow: 0.82 },
+    { name: "樱雾", bg: [21, 8, 17], a: 332, b: 286, c: 198, glow: 0.84 }
+  ];
+  // 音阶（相对主音的半音偏移），种子决定用哪一条
+  const SCALES = [
+    { name: "五声", steps: [0, 2, 4, 7, 9] },
+    { name: "小调", steps: [0, 2, 3, 5, 7, 8, 10] },
+    { name: "大调", steps: [0, 2, 4, 5, 7, 9, 11] },
+    { name: "蓝调", steps: [0, 3, 5, 6, 7, 10] }
+  ];
+  const BAND_LO = 55, BAND_HI = 5200, LOG_SPAN = Math.log(BAND_HI / BAND_LO);
+
+  const state = {
+    seed: DEFAULT_SEED, pal: 0, time: 0, paused: reduceMotion, dpr: 1, cw: 1, ch: 1, w: 0, h: 0,
+    bpm: 104, complexity: 3, count: 220, gain: 100,
+    target: new Float32Array(BANDS), smooth: new Float32Array(BANDS), peak: new Float32Array(BANDS),
+    particles: [], ripples: [], beatCount: 0, lastStep: -1, beatPulse: 0, energy: 0, hits: 0,
+    pointer: { active: false, nx: 0.5, ny: 0.5, down: false, lastBoost: 0 },
+    score: null, mic: null, micOn: false, audioOn: false, actx: null, master: null
+  };
+  let rafId = 0, lastT = 0, toastTimer = 0, rebuildTimer = 0;
+
+  // ---------- 种子与随机数 ----------
+  function normalizeSeed(raw) {
+    const digits = String(raw == null ? "" : raw).replace(/[^0-9]/g, "").slice(0, 9);
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function hashSeed(text) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const makeRng = (seed, salt) => mulberry32(hashSeed(salt + ":" + seed));
+  const hash01 = (text) => hashSeed(text) / 4294967296;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  // ---------- 乐句：种子决定的音阶、主音与 8 小节和弦进行 ----------
+  function buildScore() {
+    const rng = makeRng(state.seed, "spectrum-score");
+    const scale = SCALES[Math.floor(rng() * SCALES.length)];
+    const root = 43 + Math.floor(rng() * 10);          // MIDI 43..52，约 G2..E3
+    const degrees = [0, 3, 4, 5, 2, 3, 0, 4];
+    const chords = [];
+    for (let i = 0; i < 8; i++) {
+      const deg = degrees[Math.floor(rng() * degrees.length)];
+      const arp = [0, 2, 4, 2, 3, 1, 4, 2].map((x) => deg + x);
+      chords.push({ deg, arp, lift: rng() < 0.35 ? 1 : 0 });
+    }
+    state.score = { scale, root, chords, bright: 0.7 + rng() * 0.6 };
+  }
+  const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function degreeToMidi(deg, octave) {
+    const sc = state.score.scale.steps, n = sc.length;
+    return state.score.root + Math.floor(deg / n) * 12 + sc[((deg % n) + n) % n] + octave * 12;
+  }
+  const bandFreq = (i) => BAND_LO * Math.pow(BAND_HI / BAND_LO, i / (BANDS - 1));
+  const freqToBand = (f) => Math.log(Math.max(BAND_LO, Math.min(BAND_HI, f)) / BAND_LO) / LOG_SPAN * (BANDS - 1);
+
+  // 当前 16 分音符位置：返回各声部的音符列表 {midi, amp}
+  function notesAt(beat, extraPitch) {
+    const sc = state.score, bar = Math.floor(beat / 4) % 8, chord = sc.chords[bar];
+    const six = Math.floor(beat * 4) % 16, frac = beat * 4 - Math.floor(beat * 4);
+    const notes = [];
+    // 低音：每小节第 1 拍进入，缓慢起音
+    const bassEnv = (beat % 4) < 2.2 ? 0.95 : 0.35;
+    notes.push({ midi: degreeToMidi(chord.deg, -1), amp: 1.0 * bassEnv });
+    // 和弦垫音：层次滑杆决定叠几个和弦音
+    const layers = Math.min(5, Math.max(1, state.complexity));
+    for (let k = 0; k < layers; k++) {
+      notes.push({ midi: degreeToMidi(chord.deg + k * 2, 0), amp: 0.52 - k * 0.05 });
+    }
+    // 琶音：每个 16 分音符换一个音，衰减包络
+    const arpEnv = Math.exp(-frac * 4.2) * 0.85;
+    notes.push({ midi: degreeToMidi(chord.arp[six % 8], 1 + chord.lift), amp: arpEnv });
+    if (state.complexity >= 4) notes.push({ midi: degreeToMidi(chord.arp[(six + 3) % 8], 2), amp: arpEnv * 0.5 });
+    if (extraPitch != null) notes.push({ midi: extraPitch, amp: 0.9 });
+    return notes;
+  }
+
+  function computeTarget(beat, extraPitch) {
+    const tg = state.target, notes = notesAt(beat, extraPitch);
+    const width = 1.7 + state.complexity * 0.12;
+    for (let i = 0; i < BANDS; i++) {
+      let v = 0;
+      for (let n = 0; n < notes.length; n++) {
+        const f = midiToFreq(notes[n].midi);
+        const c = freqToBand(f);
+        const d = (i - c) / width;
+        if (d > -4 && d < 4) v += notes[n].amp * Math.exp(-0.5 * d * d);
+      }
+      // 高频留一点空气感
+      const hiss = 0.03 + 0.05 * hash01(state.seed + ":hiss:" + i + ":" + Math.floor(beat * 2)) * (i / BANDS);
+      tg[i] = Math.max(0, v * state.score.bright + hiss);
+    }
+    // 鼓点：每拍一击低频鼓，1、3 拍更重
+    const beatPos = beat - Math.floor(beat);
+    const kick = Math.exp(-beatPos * 9) * (((Math.floor(beat) % 4) % 2 === 0) ? 1.05 : 0.6);
+    tg[0] += kick * 1.15; tg[1] += kick * 0.9; tg[2] += kick * 0.6;
+    // 关闭麦克风时；若麦克风开启，step 会用真实频谱覆盖 target
+  }
+
+  // ---------- 光粒 ----------
+  function spawnParticles(n, power) {
+    const p = state.pointer;
+    const cap = Math.min(MAX_PARTICLES, Math.max(1, Math.round(state.count)));
+    for (let k = 0; k < n && state.particles.length < cap; k++) {
+      const h = hash01(state.seed + ":p:" + state.hits + ":" + k);
+      const h2 = hash01(state.seed + ":q:" + state.hits + ":" + k);
+      const ang = p.active ? Math.atan2(p.ny - 0.5, (p.nx - 0.5) * state.cw / state.ch) + (h - 0.5) * 2.4 : h * 6.283;
+      const sp = 0.05 + h2 * 0.16 * power;
+      state.particles.push({
+        x: 0.5 * state.cw, y: 0.5 * state.ch, vx: Math.cos(ang) * sp * Math.min(state.cw, state.ch), vy: Math.sin(ang) * sp * Math.min(state.cw, state.ch),
+        life: 0, maxLife: 1.4 + h2 * 1.8, size: 1.2 + h * 2.6, hue: (h * 120 + state.pal * 60) % 360, spin: (h2 - 0.5) * 3.2
+      });
+    }
+    state.hits++;
+  }
+  function updateParticles(dt) {
+    const cx = state.cw * 0.5, cy = state.ch * 0.5;
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life += dt;
+      const dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy) + 1e-3;
+      // 沿切线缓慢旋转 + 轻微向外漂移
+      const k = 0.9 * p.spin / d;
+      p.vx += (-dy * k) * dt * 60 + (dx / d) * dt * 26;
+      p.vy += (dx * k) * dt * 60 + (dy / d) * dt * 26;
+      p.vx *= 0.985; p.vy *= 0.985;
+      p.x += p.vx * dt * 8; p.y += p.vy * dt * 8;
+      if (p.life >= p.maxLife) state.particles.splice(i, 1);
+    }
+  }
+
+  // ---------- 模拟一步 ----------
+  function step(dt) {
+    state.time += dt;
+    const beat = state.time * state.bpm / 60;
+    const whole = Math.floor(beat), six = Math.floor(beat * 4);
+    const pointerPitch = state.pointer.active ? degreeToMidi(4 + Math.floor((1 - state.pointer.ny) * 7), 1) : null;
+    computeTarget(beat, pointerPitch);
+    if (state.micOn && state.mic) {
+      const data = state.mic.data;
+      state.mic.analyser.getByteFrequencyData(data);
+      const bins = data.length, k = state.gain / 100;
+      for (let i = 0; i < BANDS; i++) {
+        const a = Math.floor(Math.pow(i / (BANDS - 1), 1.7) * (bins - 1));
+        const b = Math.max(a + 1, Math.floor(Math.pow((i + 1) / (BANDS - 1), 1.7) * (bins - 1)));
+        let m = 0;
+        for (let j = a; j < b && j < bins; j++) m = Math.max(m, data[j]);
+        state.target[i] = m / 255 * 1.5 * k;
+      }
+    }
+    const decay = Math.pow(0.0018, dt);
+    const rise = 1 - Math.exp(-dt * 26);
+    let sum = 0;
+    for (let i = 0; i < BANDS; i++) {
+      const tg = Math.min(1.6, state.target[i] * (state.gain / 100));
+      state.smooth[i] += (tg - state.smooth[i]) * (tg > state.smooth[i] ? rise : (1 - decay));
+      state.peak[i] = Math.max(state.peak[i] - dt * 0.55, state.smooth[i]);
+      sum += state.smooth[i];
+    }
+    state.energy = sum / BANDS;
+    if (whole !== state.lastBeat) {
+      state.lastBeat = whole;
+      state.beatCount = whole;
+      state.beatPulse = 1;
+      const heavy = whole % 4 === 0;
+      state.ripples.push({ r: 0.16, life: 0, max: heavy ? 1.5 : 1.0, hue: heavy ? 190 : 300 });
+      spawnParticles(heavy ? 5 + state.complexity * 2 : 2 + Math.floor(state.complexity / 2), heavy ? 1.2 : 0.8);
+    }
+    state.beatPulse *= Math.pow(0.02, dt);
+    if (six !== state.lastStep) {
+      state.lastStep = six;
+      if (state.audioOn && state.actx) playStep(beat, pointerPitch);
+    }
+    if (state.pointer.down) {
+      const now = state.time;
+      if (now - state.pointer.lastBoost > 0.09) { state.pointer.lastBoost = now; spawnParticles(2, 1.0); }
+    }
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const r = state.ripples[i];
+      r.life += dt; r.r += dt * 0.34;
+      if (r.life >= r.max) state.ripples.splice(i, 1);
+    }
+    updateParticles(dt);
+  }
+
+  // ---------- 可选声音：用 Web Audio 振荡器演奏同一段乐句 ----------
+  function playStep(beat, extraPitch) {
+    const a = state.actx;
+    if (!a) return;
+    const notes = notesAt(beat, extraPitch);
+    const now = a.currentTime + 0.01, stepDur = 0.24 * (60 / state.bpm);
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (i === 0 && (beat % 1) > 0.3) continue;           // 低音只在拍头重触发
+      const osc = a.createOscillator(), g = a.createGain();
+      osc.type = i === 0 ? "triangle" : (i === notes.length - 1 ? "square" : "sine");
+      osc.frequency.value = midiToFreq(n.midi);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.16 * n.amp, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + stepDur * (i === 0 ? 3.4 : 1.15));
+      osc.connect(g); g.connect(state.master);
+      osc.start(now); osc.stop(now + stepDur * 3.6);
+    }
+    state.master.gain.setTargetAtTime(0.55, now, 0.05);
+  }
+  async function toggleSound() {
+    if (SHOT) return;
+    if (!state.audioOn) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { toast("此浏览器不支持 Web Audio，仅显示可视化"); return; }
+      if (!state.actx) { state.actx = new AC(); state.master = state.actx.createGain(); state.master.connect(state.actx.destination); }
+      try { await state.actx.resume(); } catch (e) { /* 忽略 */ }
+      state.audioOn = true;
+    } else {
+      state.audioOn = false;
+      if (state.actx) { try { await state.actx.suspend(); } catch (e) { /* 忽略 */ } }
+    }
+    soundBtn.setAttribute("aria-pressed", String(state.audioOn));
+    soundBtn.textContent = state.audioOn ? "🔇 关闭声音" : "🔊 开启声音";
+  }
+  async function toggleMic() {
+    if (SHOT) return;
+    if (state.micOn && state.mic) {
+      state.mic.stream.getTracks().forEach((t) => t.stop());
+      state.mic = null; state.micOn = false;
+    } else {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) { toast("此环境无法访问麦克风"); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const a = state.actx && state.actx.state !== "closed" ? state.actx : new AC();
+        state.actx = a; await a.resume();
+        const src = a.createMediaStreamSource(stream);
+        const analyser = a.createAnalyser();
+        analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.72;
+        src.connect(analyser);                              // 不连到 destination，避免啸叫
+        state.mic = { stream, analyser, data: new Uint8Array(analyser.frequencyBinCount) };
+        state.micOn = true;
+        toast("麦克风已接入：声谱改由真实声音驱动");
+      } catch (e) {
+        toast("没有拿到麦克风权限，继续用内置合成器");
+        return;
+      }
+    }
+    micBtn.setAttribute("aria-pressed", String(state.micOn));
+    micBtn.textContent = state.micOn ? "🎤 关闭麦克风" : "🎤 麦克风";
+  }
+
+  // ---------- 绘制 ----------
+  function paletteHue(i, t) {
+    const P = PALETTES[state.pal], u = i / (BANDS - 1);
+    const a = u < 0.5 ? P.a + (P.b - P.a) * (u * 2) : P.b + (P.c - P.b) * (u * 2 - 1);
+    return a + Math.sin(t * 0.4 + i * 0.2) * 6;
+  }
+  function render() {
+    const P = PALETTES[state.pal], cw = state.cw, ch = state.ch;
+    const cx = cw * 0.5, cy = ch * 0.5, R = Math.min(cw, ch) * 0.5;
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    // 背景
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(cw, ch) * 0.72);
+    bg.addColorStop(0, "rgb(" + Math.min(255, P.bg[0] + 26) + "," + Math.min(255, P.bg[1] + 20) + "," + Math.min(255, P.bg[2] + 46) + ")");
+    bg.addColorStop(1, "rgb(" + P.bg.join(",") + ")");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // 中心光晕（随能量呼吸）
+    const glowR = R * (0.52 + state.energy * 0.42 + state.beatPulse * 0.05);
+    const gg = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+    const hueMid = paletteHue(BANDS * 0.35, state.time);
+    gg.addColorStop(0, "hsla(" + hueMid.toFixed(0) + ",95%,72%," + (0.34 * P.glow + state.beatPulse * 0.16).toFixed(3) + ")");
+    gg.addColorStop(0.45, "hsla(" + hueMid.toFixed(0) + ",90%,55%," + (0.12 * P.glow).toFixed(3) + ")");
+    gg.addColorStop(1, "hsla(" + hueMid.toFixed(0) + ",90%,50%,0)");
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // 节拍涟漪
+    ctx.lineWidth = 2;
+    for (let i = 0; i < state.ripples.length; i++) {
+      const r = state.ripples[i], a = 1 - r.life / r.max;
+      ctx.strokeStyle = "hsla(" + r.hue + ",95%,74%," + (a * 0.5).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(cx, cy, r.r * R * 2, 0, 6.283); ctx.stroke();
+    }
+
+    // 光粒（在声谱下方）
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < state.particles.length; i++) {
+      const p = state.particles[i], u = p.life / p.maxLife, a = (1 - u) * 0.85;
+      ctx.fillStyle = "hsla(" + (p.hue + state.pal * 40).toFixed(0) + ",95%,68%," + a.toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - u * 0.4), 0, 6.283); ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+
+    // 径向声谱：64 根花瓣柱，柱高 = 平滑能量；两圈（外圈主声谱，内圈镜像压低）
+    const baseR = R * 0.36, maxLen = R * 0.56;
+    ctx.lineCap = "round";
+    for (let i = 0; i < BANDS; i++) {
+      const v = Math.min(1.35, state.smooth[i]);
+      if (v < 0.004) continue;
+      const ang = -Math.PI / 2 + (i / BANDS) * 6.283;
+      const len = Math.max(1.5, v * maxLen);
+      const h = paletteHue(i, state.time);
+      const c = Math.cos(ang), s = Math.sin(ang);
+      // 低透明度宽底
+      ctx.strokeStyle = "hsla(" + h.toFixed(0) + ",95%,58%," + (0.16 + v * 0.18).toFixed(3) + ")";
+      ctx.lineWidth = Math.max(2.2, R * 0.026);
+      ctx.beginPath(); ctx.moveTo(cx + c * baseR, cy + s * baseR); ctx.lineTo(cx + c * (baseR + len), cy + s * (baseR + len)); ctx.stroke();
+      // 亮芯
+      ctx.strokeStyle = "hsla(" + h.toFixed(0) + ",100%," + (64 + Math.min(24, v * 22)).toFixed(0) + "%," + (0.72 + Math.min(0.25, v * 0.2)).toFixed(3) + ")";
+      ctx.lineWidth = Math.max(1, R * 0.011);
+      ctx.beginPath(); ctx.moveTo(cx + c * baseR, cy + s * baseR); ctx.lineTo(cx + c * (baseR + len), cy + s * (baseR + len)); ctx.stroke();
+      // 峰值小圆点
+      if (state.peak[i] > 0.03) {
+        const pr = baseR + state.peak[i] * maxLen;
+        ctx.fillStyle = "hsla(" + h.toFixed(0) + ",100%,86%,0.85)";
+        ctx.beginPath(); ctx.arc(cx + c * pr, cy + s * pr, Math.max(1.1, R * 0.008), 0, 6.283); ctx.fill();
+      }
+    }
+    // 内圈刻度环
+    ctx.strokeStyle = "hsla(" + hueMid.toFixed(0) + ",80%,70%,0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, baseR - 4, 0, 6.283); ctx.stroke();
+
+    // 中心随节拍跳动的花蕊
+    const pulseR = R * (0.045 + state.beatPulse * 0.02 + state.energy * 0.03);
+    ctx.fillStyle = "hsla(" + hueMid.toFixed(0) + ",100%,82%,0.92)";
+    ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, 6.283); ctx.fill();
+
+    // 指针处的“加花”标记
+    if (state.pointer.active) {
+      const px = state.pointer.nx * cw, py = state.pointer.ny * ch;
+      ctx.strokeStyle = "hsla(" + paletteHue(BANDS * 0.8, state.time).toFixed(0) + ",100%,78%,0.8)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px, py, 14 + (state.beatPulse * 10), 0, 6.283); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px - 22, py); ctx.lineTo(px + 22, py); ctx.moveTo(px, py - 22); ctx.lineTo(px, py + 22); ctx.stroke();
+    }
+  }
+
+  // ---------- 尺寸 ----------
+  function resize() {
+    const cw = Math.max(1, window.innerWidth), ch = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w !== state.w || h !== state.h) { state.w = w; state.h = h; canvas.width = w; canvas.height = h; }
+    state.dpr = dpr; state.cw = cw; state.ch = ch;
+  }
+
+  // 从种子预演固定步数，得到每次一致的起始画面
+  function rebuild() {
+    buildScore();
+    state.time = (SHOT || reduceMotion) ? 22.37 : 0;     // 22.37 秒 ≈ 落在重拍与小节过渡处
+    state.particles.length = 0; state.ripples.length = 0;
+    state.lastBeat = -1; state.lastStep = -1; state.beatPulse = 0; state.hits = 0;
+    state.smooth.fill(0); state.peak.fill(0); state.target.fill(0);
+    const warm = SHOT ? Math.round(22.37 * 60) : (reduceMotion ? 40 : 0);
+    if (warm > 0) {
+      const t0 = state.time;
+      // 固定步长预演；为了快，预演期间不产生声音
+      const wasAudio = state.audioOn; state.audioOn = false;
+      state.time = 0;
+      for (let i = 0; i < warm; i++) step(1 / 60);
+      state.time = t0; state.audioOn = wasAudio;
+    }
+    syncOutputs();
+  }
+
+  // ---------- 动画 ----------
+  function animating() { return !state.paused && !reduceMotion && !SHOT && !document.hidden; }
+  function schedule() {
+    if (rafId || !animating()) return;
+    lastT = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    rafId = 0;
+    if (!animating()) return;
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    step(dt);
+    render();
+    rafId = requestAnimationFrame(frame);
+  }
+  function cancelLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+
+  // ---------- 控件 ----------
+  function syncOutputs() {
+    $("bpmOut").textContent = String(state.bpm);
+    $("complexityOut").textContent = String(state.complexity);
+    $("countOut").textContent = String(Math.min(MAX_PARTICLES, state.count));
+    $("gainOut").textContent = (state.gain / 100).toFixed(1) + "×";
+    const hz = state.micOn ? "麦克风" : (state.score ? state.score.scale.name : "—");
+    stat.textContent = "种子 " + state.seed + " · " + PALETTES[state.pal].name + " · " + hz + " · 光粒 " + state.particles.length + "/" + MAX_PARTICLES + (reduceMotion && !SHOT ? " · 静帧" : "");
+  }
+  function syncPauseUi() {
+    toggleBtn.textContent = state.paused ? "继续" : "暂停";
+    toggleBtn.setAttribute("aria-pressed", String(state.paused));
+  }
+  function syncUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      history.replaceState(null, "", u.toString());
+    } catch (e) { /* 忽略 */ }
+  }
+  function applySeed(raw, announce) {
+    const seed = normalizeSeed(raw);
+    state.seed = seed || DEFAULT_SEED;
+    state.pal = state.seed % PALETTES.length;
+    seedInput.value = String(state.seed);
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    rebuild();
+    render();
+    drawAfterRebuild();
+    if (!SHOT) syncUrl();
+    if (announce) toast("已应用种子 " + state.seed + "，乐句与配色已重新生成");
+  }
+  function drawAfterRebuild() {
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function randomSeed() {
+    applySeed(100000 + Math.floor(Math.random() * 899999999), true);
+  }
+  async function copySeedLink() {
+    let link = "";
+    try {
+      const u = new URL(location.href);
+      u.hash = ""; u.search = "";
+      u.searchParams.set("seed", String(state.seed));
+      link = u.toString();
+    } catch (e) { link = location.href.split("?")[0].split("#")[0] + "?seed=" + state.seed; }
+    let ok = false;
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(link); ok = true; } } catch (e) { ok = false; }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = link; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+      } catch (e) { ok = false; }
+    }
+    toast(ok ? "种子链接已复制：打开就是同一首声谱花园" : "复制失败，请手动复制地址栏里的 ?seed=" + state.seed);
+  }
+  function resetAll() {
+    state.paused = reduceMotion && !SHOT;
+    syncPauseUi();
+    rebuild();
+    render();
+    drawAfterRebuild();
+  }
+  function togglePause() {
+    if (SHOT) return;
+    state.paused = !state.paused;
+    syncPauseUi();
+    if (animating()) schedule(); else cancelLoop();
+  }
+  function cyclePalette() {
+    state.pal = (state.pal + 1) % PALETTES.length;
+    syncOutputs();
+    render();
+  }
+  function queueRebuild() {
+    clearTimeout(rebuildTimer);
+    rebuildTimer = setTimeout(() => {
+      rebuild();
+      render();
+      drawAfterRebuild();
+    }, 90);
+  }
+
+  $("seedApply").addEventListener("click", () => applySeed(seedInput.value, true));
+  seedInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); applySeed(seedInput.value, true); } });
+  $("randomSeed").addEventListener("click", randomSeed);
+  $("copySeed").addEventListener("click", copySeedLink);
+  $("bpm").addEventListener("input", (e) => { state.bpm = +e.target.value; syncOutputs(); });
+  $("complexity").addEventListener("input", (e) => { state.complexity = +e.target.value; syncOutputs(); });
+  $("count").addEventListener("input", (e) => { state.count = +e.target.value; syncOutputs(); });
+  $("gain").addEventListener("input", (e) => { state.gain = +e.target.value; syncOutputs(); });
+  toggleBtn.addEventListener("click", togglePause);
+  $("reset").addEventListener("click", resetAll);
+  $("palette").addEventListener("click", cyclePalette);
+  soundBtn.addEventListener("click", toggleSound);
+  micBtn.addEventListener("click", toggleMic);
+
+  // ---------- 指针交互（鼠标 / 触摸 / 笔） ----------
+  function setPointer(e) {
+    state.pointer.nx = e.clientX / state.cw;
+    state.pointer.ny = e.clientY / state.ch;
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    state.pointer.active = true; state.pointer.down = true;
+    setPointer(e);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    state.ripples.push({ r: 0.12, life: 0, max: 1.1, hue: paletteHue(BANDS * 0.7, state.time) });
+    spawnParticles(6, 1.3);
+    if (!animating()) { step(1 / 60); render(); syncOutputs(); }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" || state.pointer.down) {
+      state.pointer.active = true;
+      setPointer(e);
+      if (!animating() && !SHOT) { step(1 / 60); render(); }
+    }
+  });
+  function endPointer(e) {
+    state.pointer.down = false;
+    if (!e || e.pointerType !== "mouse") state.pointer.active = false;
+    try { if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") state.pointer.active = false; });
+  window.addEventListener("keydown", (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); togglePause(); }
+    else if (e.key === "r" || e.key === "R") resetAll();
+    else if (e.key === "p" || e.key === "P") cyclePalette();
+    else if (e.key === "m" || e.key === "M") toggleSound();
+    else if (e.key === "h" || e.key === "H") panel.hidden = !panel.hidden;
+  });
+
+  // ---------- 尺寸变化 / 页面隐藏时暂停 ----------
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resize();
+      rebuild();
+      render();
+      drawAfterRebuild();
+    }, 120);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelLoop();
+    else { if (animating()) schedule(); }
+  });
+
+  // ---------- 启动 ----------
+  resize();
+  const urlSeed = normalizeSeed(params.get("seed"));
+  state.seed = urlSeed || DEFAULT_SEED;
+  state.pal = state.seed % PALETTES.length;
+  seedInput.value = String(state.seed);
+  state.paused = reduceMotion && !SHOT;
+  rebuild();
+  syncPauseUi();
+  if (reduceMotion && !SHOT) {
+    stat.textContent = "种子 " + state.seed + " · 已按「减少动态效果」显示静帧";
+    toggleBtn.title = "系统开启了减少动态效果，已显示静帧；点继续可让声谱动起来";
+  }
+  if (!SHOT) syncUrl();
+  render();
+  drawAfterRebuild();
+})();
+</script>
+</body>
+</html>
