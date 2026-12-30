@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>荷塘锦鲤</title>
+<style>
+body{margin:0;background:#03242e;color:#ffeaca}
+canvas{display:block;width:100vw;height:100dvh}
+button{position:absolute;right:16px;top:16px;background:#052631df;border:1px solid #d1bc89;color:inherit;border-radius:24px;padding:12px 20px;cursor:pointer}
+</style>
+<canvas aria-label="三尾锦鲤在荷叶与金色涟漪之间环游"></canvas>
+<button></button>
+<script>
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d')
+const button=document.querySelector('button'), tau=Math.PI*2
+let t=0, last, frame, paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+function oval(x,y,w,h,color,angle=0){
+  c.beginPath()
+  c.ellipse(x,y,w,h,angle,0,tau)
+  c.fillStyle=color
+  c.fill()
+}
+function fish(a,i){
+  c.save()
+  c.translate(226*Math.cos(a),226*Math.sin(a))
+  c.rotate(a+Math.PI/2)
+  const beat=5*t+i, bend=30*Math.sin(beat)
+  const colors=['#fff0cf','#ffab39','#f4572e'], base=colors[i]
+  for(const side of [-1,1]){
+    oval(-145,bend+side*16,49,14,base+'aa',side*-.46-bend/140)
+    oval(32,side*48,35,15,base+'aa',side*-.65)
+  }
+  // Overlapping sections taper toward the moving tail.
+  for(let x=-123;x<=65;x+=2){
+    const u=(x+123)/188, y=bend*(1-u)**3
+    const r=8+37*Math.sin(u*1.85)**3
+    oval(x,y,10+u*26,r,base)
+  }
+  for(const [x,y,r] of [[-52,3,14],[-15,-9,19],[2,-17,18],[38,19,21],[70,-6,20]]){
+    oval(x,y,r,r*.85,i===0?'#ed4823':i===1?'#ffdf84':'#fff3df')
+  }
+  for(const s of [-1,1]){
+    oval(74,32*s,6,5,'#13222c')
+    oval(76,31*s,2,2,'white')
+  }
+  c.restore()
+}
+function draw(){
+  const w=canvas.width,h=canvas.height,k=Math.min(w,h)/840
+  c.setTransform(k,0,0,k,w/2,h/2)
+  const water=c.createRadialGradient(-90,-120,0,0,0,800)
+  water.addColorStop(0,'#146165')
+  water.addColorStop(1,'#021321')
+  c.fillStyle=water
+  c.fillRect(-w/k/2,-h/k/2,w/k,h/k)
+  for(let i=0;i<480;i++){
+    const x=Math.sin(317*i)*890,y=Math.cos(i*73)*860+8*Math.sin(t+i)
+    oval(x,y,1+i%3,1.5,'#ffdf9966',i)
+  }
+  for(let i=0;i<3;i++)fish(t*.28+i*tau/3-.6,i)
+  for(const [x,y,r] of [[0,0,91],[-360,190,145],[340,-220,130]]){
+    for(let i=0;i<4;i++){
+      const u=(t*.22+i/4+.3)%1
+      c.strokeStyle='rgba(255,219,146,'+(.55*(1-u))+')'
+      c.beginPath()
+      c.arc(x,y,4+u*r,0,tau)
+      c.stroke()
+    }
+  }
+  for(const [x,y,r] of [[-520,-170,151],[-405,-332,126],[-285,-399,82],[530,95,112],[490,310,163],[309,370,111],[-610,345,102],[600,-416,134]]){
+    c.save()
+    c.translate(x,y)
+    c.rotate(x+.04*Math.sin(t+x))
+    oval(5,12,r,r,'#001c2580')
+    for(let j=1;j<32;j++){
+      c.beginPath()
+      c.moveTo(0,0)
+      c.arc(0,0,r+3*Math.sin(j*4),j*tau/32,(j+1)*tau/32)
+      c.closePath()
+      c.fillStyle='hsl(162 49% '+(24+7*Math.cos(j*.2))+'%)'
+      c.fill()
+      c.strokeStyle='#bbdb9138'
+      c.stroke()
+    }
+    oval(0,0,7,7,'#baca86')
+    c.restore()
+  }
+  for(const s of [-1,1]){
+    for(let i=0;i<24;i++){
+      const a=i*2.4,r=43-i*1.6
+      oval(372*s+r*Math.cos(a),297*s+r*Math.sin(a),r+9,16,i<10?'#f19287':i<18?'#ffcab1':'#fff1d8',a)
+    }
+    oval(372*s,297*s,12,12,'#ffae39')
+  }
+}
+function resize(){
+  const d=Math.min(devicePixelRatio,2)
+  canvas.width=canvas.clientWidth*d
+  canvas.height=canvas.clientHeight*d
+  draw()
+}
+function tick(now){
+  if(last!==undefined)t+=Math.min(now-last,80)/1000
+  last=now
+  draw()
+  frame=requestAnimationFrame(tick)
+}
+function playback(){
+  cancelAnimationFrame(frame)
+  last=undefined
+  button.textContent=paused?'继续动画':'暂停动画'
+  if(!paused)frame=requestAnimationFrame(tick)
+}
+button.onclick=()=>{paused=!paused;playback()}
+addEventListener('resize',resize)
+resize()
+playback()
+</script>
+</html>

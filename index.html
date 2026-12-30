@@ -406,8 +406,8 @@
           <input id="search" type="search" placeholder="搜索名称、标签或描述（按 / 聚焦）" aria-label="搜索作品" autocomplete="off" />
         </div>
         <div class="segmented" role="group" aria-label="按类型筛选">
-          <button class="active" data-filter="all" aria-pressed="true">全部作品 (93)</button>
-          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (70)</button>
+          <button class="active" data-filter="all" aria-pressed="true">全部作品 (94)</button>
+          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (71)</button>
           <button data-filter="python" aria-pressed="false">🐍 Python 桌面动画 (23)</button>
         </div>
         <label class="sortbox"><span>排序</span><select id="sort" aria-label="排序方式"></select></label>
@@ -509,6 +509,28 @@
   <script src="assets/gallery-core.js"></script>
   <script>
     const ITEMS = [
+      {
+            "id": "koi_pond",
+            "type": "web",
+            "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "生成艺术"
+            ],
+            "title": "荷塘锦鲤",
+            "desc": "三尾锦鲤绕着金色水纹游动，荷花与叶脉沿池边展开。可暂停观赏。",
+            "url": "web/koi-pond/index.html",
+            "img": "assets/previews/koi_pond.jpg",
+            "icon": "🐟",
+            "intro": "从池面俯看，红白、金黄和朱红三尾锦鲤相隔三分之一圈，交错摆尾。试着把视线停在池心，看金色细纹从一点向外扩散，逐渐融进青绿的池水。",
+            "principle": "把画布原点移到鱼身，再旋转到圆周切线方向。沿鱼身叠画大小渐变的椭圆，让横向摆幅从头到尾按三次方增大。这样鱼头能稳定向前，尾部却能左右摇摆。每组水纹由四个圆组成，依次错开四分之一个周期，半径增大时同步降低透明度。",
+            "howto": "点击右上角按钮或聚焦后按空格暂停与继续。开启减弱动态时默认静止。",
+            "learn": [
+                  "用局部坐标控制朝向",
+                  "沿鱼身分配摆幅",
+                  "用透明度表现涟漪消散"
+            ]
+      },
       {
             "id": "gilded_dunes",
             "type": "web",
