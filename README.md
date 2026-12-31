@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 94 个精选与原创展示）
+## 📂 作品目录（共 95 个精选与原创展示）
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
 
@@ -23,10 +23,11 @@
 | **The Spirit — 3D 旋度噪声灵体** | [`web/the-spirit/index.html`](web/the-spirit/index.html) | [edankwan/The-Spirit](https://github.com/edankwan/The-Spirit) (★1.3k, MIT)。GPGPU FBO + 3D Curl-Noise + 空间实时体积阴影，几十万发光粒子在三维空间翻涌成烟雾灵体。 |
 | **Volumetric Flow — 三维体积粒子流** | [`web/volumetric-flow/index.html`](web/volumetric-flow/index.html) | [dli/flow](https://github.com/dli/flow) (★934, MIT)。GPU 实时解算矢量场流体碰撞与光晕散射，鼠标拖拽拉出如烟似绸的发光立体丝带。 |
 
-### 🌐 Web 交互视觉展示（68 个，支持 GitHub Pages 在线运行）
+### 🌐 Web 交互视觉展示（69 个，支持 GitHub Pages 在线运行）
 
 | 作品 | 路径 | 亮点说明 |
 | :--- | :--- | :--- |
+| **灯火升空** | [`web/lantern-sky/index.html`](web/lantern-sky/index.html) | 远山暮色里，纸灯随风升起。近处的灯盏更亮，掠过星空也更快。 |
 | **荷塘锦鲤** | [`web/koi-pond/index.html`](web/koi-pond/index.html) | 三尾锦鲤绕着金色水纹游动，荷花与叶脉沿池边展开。可暂停观赏。 |
 | **流金沙丘** | [`web/gilded-dunes/index.html`](web/gilded-dunes/index.html) | 原创零依赖暮色沙丘，层叠金色脊线与流动光点随风起伏，支持暂停与减弱动态偏好。 |
 | **螺旋星云** | [`web/spiral-nebula/index.html`](web/spiral-nebula/index.html) | 原创零依赖金蓝粒子旋臂星云，星尘环绕明亮核心流转，支持暂停与减弱动态偏好。 |

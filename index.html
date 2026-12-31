@@ -406,8 +406,8 @@
           <input id="search" type="search" placeholder="搜索名称、标签或描述（按 / 聚焦）" aria-label="搜索作品" autocomplete="off" />
         </div>
         <div class="segmented" role="group" aria-label="按类型筛选">
-          <button class="active" data-filter="all" aria-pressed="true">全部作品 (94)</button>
-          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (71)</button>
+          <button class="active" data-filter="all" aria-pressed="true">全部作品 (95)</button>
+          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (72)</button>
           <button data-filter="python" aria-pressed="false">🐍 Python 桌面动画 (23)</button>
         </div>
         <label class="sortbox"><span>排序</span><select id="sort" aria-label="排序方式"></select></label>
@@ -509,6 +509,28 @@
   <script src="assets/gallery-core.js"></script>
   <script>
     const ITEMS = [
+      {
+            "id": "lantern_sky",
+            "type": "web",
+            "tag": "Web Canvas · 原创",
+            "tags": [
+                  "节日",
+                  "生成艺术"
+            ],
+            "title": "灯火升空",
+            "desc": "远山暮色里，纸灯随风升起。近处的灯盏更亮，掠过星空也更快。",
+            "url": "web/lantern-sky/index.html",
+            "img": "assets/previews/lantern_sky.jpg",
+            "icon": "🏮",
+            "intro": "暮色从山脊上的杏黄渐渐转为深蓝，纸灯在风里轻轻摇摆。找一盏近处的纸灯，看看它升过几颗星时，远处的小灯走了多远。",
+            "principle": "用同一个深度参数控制灯的尺寸和上升速度，让近灯超过远灯。让水平位置沿正弦曲线变化，在左右摆动的转折点把灯身摆正。把径向渐变的亮心放在灯口，向上过渡到朱红，再用二次贝塞尔曲线勾出纸面的折痕。",
+            "howto": "点击右上角按钮或聚焦后按空格暂停与继续。开启减弱动态时默认静止。",
+            "learn": [
+                  "用速度差表现远近",
+                  "偏移渐变中心",
+                  "绘制弧形纸灯"
+            ]
+      },
       {
             "id": "koi_pond",
             "type": "web",

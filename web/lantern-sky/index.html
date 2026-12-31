@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灯火升空</title>
+<style>
+body{margin:0;background:#090e29}
+canvas{display:block;width:100vw;height:100vh}
+button{position:fixed;right:16px;top:16px;color:#ffe4b3;background:#101530cc;border:1px solid #ffd79780;border-radius:24px;padding:12px 18px;cursor:pointer}
+</style>
+<canvas role="img" aria-label="星空下，金红色的孔明灯从层层青山间飘起"></canvas>
+<button>暂停动画</button>
+<script>
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d')
+const button=document.querySelector('button'), motion=matchMedia('(prefers-reduced-motion: reduce)')
+const tau=2*Math.PI
+let t=0,last,frame
+function oval(x,y,w,h,color){
+  c.fillStyle=color
+  c.beginPath()
+  c.ellipse(x,y,w,h,0,0,tau)
+  c.fill()
+}
+function lamp(){
+  const glow=c.createRadialGradient(0,0,0,0,0,2)
+  glow.addColorStop(0,'#ff8926aa')
+  glow.addColorStop(1,'#ff432000')
+  oval(0,0,2,2,glow)
+  const paper=c.createRadialGradient(0,.44,0,0,.44,1.13)
+  for(const [i,color] of ['#fffed1','#ffdd68','#ff9630','#f4491f','#9f1831'].entries())
+    paper.addColorStop(i/4,color)
+  c.fillStyle=paper
+  c.beginPath()
+  c.moveTo(-.28,.49)
+  c.quadraticCurveTo(-.5,-.18,-.43,-.51)
+  c.quadraticCurveTo(0,-.7,.43,-.51)
+  c.quadraticCurveTo(.5,-.18,.28,.49)
+  c.quadraticCurveTo(0,.59,-.28,.49)
+  c.fill()
+  c.lineWidth=.009
+  c.strokeStyle='#ffd18099'
+  c.stroke()
+  for(const x of [-.32,-.13,.13,.32]){
+    c.beginPath()
+    c.moveTo(x,-.6+x*x*.5)
+    c.quadraticCurveTo(x*1.22,0,x*.64,.48)
+    c.stroke()
+  }
+  oval(0,.49,.28,.055,'#c65016')
+  oval(0,.48,.24,.037,'#fffac1')
+}
+function draw(){
+  const w=innerWidth,h=innerHeight,s=Math.min(w,h)
+  const sky=c.createLinearGradient(0,0,0,h)
+  for(const [i,color] of ['#060b26','#172754','#504577','#bb6179','#ffb165'].entries())
+    sky.addColorStop(i/4,color)
+  c.fillStyle=sky
+  c.fillRect(0,0,w,h)
+  for(let i=1;i<320;i++)
+    oval(i*.618%1*w,i*i*.1731%1*h,.35+i%5*.21,.35+i%5*.21,'#ffefc9aa')
+  for(let j=0;j<4;j++){
+    c.fillStyle=['#734366','#492e57','#221f43','#0d122b'][j]
+    c.beginPath()
+    c.moveTo(0,h)
+    for(let x=0;x<=w+2;x+=2){
+      const a=x/w*9+j*5
+      c.lineTo(x,h*(.8+j*.056+.049*Math.sin(a)+.017*Math.sin(3*a)+.006*Math.cos(13*a)))
+    }
+    c.lineTo(w,h)
+    c.fill()
+  }
+  const n=Math.round(45*w/s)
+  for(let i=0;i<n;i++){
+    const z=(i/n)**4, size=s*(.009+.16*z)
+    const y=(i*.381966+.18+t*(.012+.052*z))%1
+    c.save()
+    c.translate(w*(.08+.84*((i*.754878)%1))+.05*s*Math.sin(t*.45+i),h*(1.18-y*1.36))
+    c.rotate(.14*Math.cos(i+t*.45))
+    c.scale(size,size)
+    lamp()
+    c.restore()
+  }
+}
+function resize(){
+  const d=Math.min(devicePixelRatio,2)
+  canvas.width=innerWidth*d
+  canvas.height=innerHeight*d
+  c.setTransform(d,0,0,d,0,0)
+  draw()
+}
+function tick(now){
+  t+=Math.min(now-last,70)/1000
+  last=now
+  draw()
+  frame=requestAnimationFrame(tick)
+}
+function play(active){
+  cancelAnimationFrame(frame)
+  last=performance.now()
+  frame=active?requestAnimationFrame(tick):null
+  button.textContent=active?'暂停动画':'继续动画'
+}
+button.onclick=()=>play(frame===null)
+motion.onchange=()=>play(!motion.matches)
+addEventListener('resize',resize)
+resize()
+play(!motion.matches)
+</script>
+</html>
