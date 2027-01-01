@@ -1,8 +1,15 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 11:49 UTC.
+Updated 2027-01-01 12:42 UTC.
 
-## Current round — named navigation landmarks
+## Current round — dark-theme contrast regression coverage
+- Base version `e7d8c03`; `main` matched `origin/main` before this round. The only code change is `tests/test_gallery_core.py`.
+- Expanded the tertiary-text contrast regression test to cover the dark root palette plus both light-theme declarations, and both `--bg` and `--bg-glow` for every palette.
+- Python 3.11.15 `run.py --check`, all 141 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/theme-contrast-check-311-e7d8c03.txt`, `theme-contrast-tests-311-e7d8c03.txt`, and `theme-contrast-build-311-e7d8c03.txt`.
+- Manual `--ink-3` contrast measurements are recorded in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/theme-contrast-endpoints.txt`. Ratios at `--bg` and `--bg-glow` are 5.5967:1 and 4.5701:1 in dark mode, and 5.4016:1 and 4.7363:1 in light mode.
+- Release status: local validation complete, not yet committed. Next, publish the test and handoff update, verify Actions, then continue mobile and interaction checks.
+
+## Previous round — named navigation landmarks
 - Base version `c13e917`; `main` matched `origin/main` before this round. The only code changes are in `index.html` and `tests/test_gallery_core.py`.
 - Axe on the deployed gallery initially found five unlabelled toolbar controls and one keyboard-help paragraph outside a landmark. Added named regions for the filter toolbar and result/shortcut row, plus a regression test for both.
 - Python 3.11.15 `run.py --check`, all 141 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-check-311-c13e917.txt`, `landmark-tests-311-c13e917.txt`, and `landmark-build-311-c13e917.txt`.

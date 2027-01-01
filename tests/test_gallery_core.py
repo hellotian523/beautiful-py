@@ -421,11 +421,14 @@ class IndexFeaturesTest(unittest.TestCase):
         self.assertIn("vag.theme.v1", self.html)
         self.assertIn('id="themeBtn"', self.html)
 
-    def test_light_theme_tertiary_text_meets_aa_contrast(self):
-        blocks = re.findall(
+    def test_theme_tertiary_text_meets_aa_contrast_on_backgrounds(self):
+        dark = re.search(r":root\s*\{([^}]*)\}", self.html)
+        self.assertIsNotNone(dark, "深色主题需有根色板")
+        blocks = [dark.group(1)]
+        blocks.extend(re.findall(
             r':root(?::not\(\[data-theme="dark"\]\)|\[data-theme="light"\])\s*\{([^}]*)\}', self.html
-        )
-        self.assertEqual(len(blocks), 2, "浅色主题需覆盖系统跟随与手动选择")
+        ))
+        self.assertEqual(len(blocks), 3, "需覆盖深色、系统跟随浅色与手动浅色")
 
         def luminance(color):
             channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
