@@ -9,7 +9,7 @@
 
 | 冰蓝流光星尘凤凰 (`Volumetric`) | 黑夜童话圣诞树 (`Turtle`) | 3D 跳动粒子爱心 (`Tkinter`) | 草莓熊手持玫瑰 (`Turtle`) |
 | :---: | :---: | :---: | :---: |
-| ![冰蓝流光星尘凤凰](assets/previews/celestial_phoenix.png) | ![黑夜圣诞树](assets/previews/night_decorated_tree.png) | ![粒子爱心](assets/previews/beating_particle_heart.jpg) | ![草莓熊](assets/previews/lotso_bear_rose.png) |
+| ![冰蓝流光星尘凤凰](assets/previews/celestial_phoenix.jpg) | ![黑夜圣诞树](assets/previews/night_decorated_tree.png) | ![粒子爱心](assets/previews/beating_particle_heart.jpg) | ![草莓熊](assets/previews/lotso_bear_rose.png) |
 
 ---
 

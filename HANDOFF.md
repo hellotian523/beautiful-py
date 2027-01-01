@@ -1,6 +1,6 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 03:44 UTC.
+Updated 2027-01-01 06:18 UTC.
 
 ## Published state
 - Repository `D:/ProgramsGroup/beautiful-py`, origin `https://github.com/hellotian523/beautiful-py.git`. Branch `main` was clean and aligned with `origin/main` at `43e5368d100c8f06dceee5c1da27af5c88bcfc20` before this handoff update.
@@ -14,6 +14,9 @@ Updated 2027-01-01 03:44 UTC.
 - `gh` is unauthenticated in this environment. The public run page shows the failed step and current successful job graph, while GitHub hides complete logs behind sign-in. No credentials were read. Local test evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/phase1-tests.txt` and `round10-tests.txt`.
 
 ## Performance round
-- Baseline catalog previews total 8,736,216 bytes across 99 images, or 8.332 MiB. The four PNG previews account for 2,071,745 bytes. The largest is `firework_text.png` at 1,200,572 bytes.
-- Gallery cards already use native `loading="lazy"` and `decoding="async"`.
-- Next step is to inspect the four PNG previews for transparency and visual requirements, then reduce preview bytes with the smallest safe asset-only change. Record before and after sizes, run the repository check, tests, and build, publish, and verify the live page again.
+- Baseline at `a0803cf` was 8,736,216 bytes across 99 preview images (8.332 MiB). The four PNG previews totaled 2,071,745 bytes.
+- Converted only the opaque, photo-like `celestial_phoenix.png` and `firework_text.png` previews to JPEG using the existing FFmpeg quality setting. Sizes changed from 630,993 to 136,080 bytes and from 1,200,572 to 309,237 bytes. The catalog now totals 7,349,968 bytes (7.009 MiB), a reduction of 1,386,248 bytes (15.87%). The other two PNG previews remain unchanged because their fine line art did not benefit enough from JPEG.
+- Gallery cards already use native `loading="lazy"` and `decoding="async"`, so no loading code needed to change.
+- Local verification used Python 3.11.15. `run.py --check`, all 139 unittest cases, `run.py --build`, and `git diff --check` passed. Logs are in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/performance-check-311-a0803cf.txt`, `performance-tests-311-a0803cf.txt`, and `performance-build-311-a0803cf.txt`.
+- In the local browser, the 99-item gallery and both changed detail previews loaded. The JPEGs rendered at 1280×720 and 1490×989. The previous 360×800 mobile check remains applicable because this round only changed preview assets and references.
+- Release status: local checks are green. The asset changes and this handoff update still need a commit, push, successful Pages run, and live-site verification before the next optimization round.
