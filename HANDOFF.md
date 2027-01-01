@@ -7,7 +7,9 @@ Updated 2027-01-01 12:42 UTC.
 - Expanded the tertiary-text contrast regression test to cover the dark root palette plus both light-theme declarations, and both `--bg` and `--bg-glow` for every palette.
 - Python 3.11.15 `run.py --check`, all 141 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/theme-contrast-check-311-e7d8c03.txt`, `theme-contrast-tests-311-e7d8c03.txt`, and `theme-contrast-build-311-e7d8c03.txt`.
 - Manual `--ink-3` contrast measurements are recorded in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/theme-contrast-endpoints.txt`. Ratios at `--bg` and `--bg-glow` are 5.5967:1 and 4.5701:1 in dark mode, and 5.4016:1 and 4.7363:1 in light mode.
-- Release status: local validation complete, not yet committed. Next, publish the test and handoff update, verify Actions, then continue mobile and interaction checks.
+- Commit `adb96ef` is pushed to `main`; `origin/main` matches. Pages run [#52](https://github.com/hellotian523/beautiful-py/actions/runs/53140198763) passed `build-and-test` and `deploy`.
+- Live verification at 360×800 found 99 cards, both named regions, no page overflow, and 0 axe violations. Evidence is `D:/ProgramsGroup/wangjv/beautiful-proof-1231/theme-contrast-live-360x800-adb96ef.txt` and `theme-contrast-live-a11y-adb96ef.json`. A first browser load-state wait timed out, but a follow-up check reached `document.readyState=complete` and the gallery remained fully interactive. Below-fold previews remain intentionally lazy.
+- Release status: complete. Next, exercise the gallery's image-failure fallback and verify keyboard and touch behavior at narrow widths.
 
 ## Previous round — named navigation landmarks
 - Base version `c13e917`; `main` matched `origin/main` before this round. The only code changes are in `index.html` and `tests/test_gallery_core.py`.
