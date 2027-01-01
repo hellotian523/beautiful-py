@@ -1,13 +1,15 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 13:16 UTC.
+Updated 2027-01-01 13:26 UTC.
 
 ## Current round — preview image fallback coverage
 - Base version `1e697b4`; `main` matched `origin/main` before this round. Only `tests/test_gallery_core.py` is changed so far. The daily fallback implementation was published in `7f039ec`, and handoff commit `1e697b4` passed Pages run [#55](https://github.com/hellotian523/beautiful-py/actions/runs/53143260723).
 - Failure injection verified placeholders in the daily feature, cards, and detail modal after their `spring_wave.jpg` or `lantern_sky.jpg` request was blocked. Removing the route and reloading restored the 960px image. Axe found 0 violations with the failed image and modal visible.
 - Expanded the regression test to require fallback handlers and hidden-image placeholder styling on all three preview surfaces. Python 3.11.15 `run.py --check`, all 142 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/image-fallbacks-check-311-1e697b4.txt`, `image-fallbacks-tests-311-1e697b4.txt`, and `image-fallbacks-build-311-1e697b4.txt`.
 - Browser evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/card-image-fail-live.txt`, `modal-image-fail-live.txt`, `daily-image-fail-live-7f039ec.txt`, `daily-image-fail-live-a11y-7f039ec.json`, and `daily-image-recovery-live-7f039ec.txt`. Local daily failure/recovery evidence is in `daily-image-fail-local.txt` and `daily-image-recovery-local.txt`.
-- Release status: test coverage validated locally, not yet committed. Next, push this test and handoff update, confirm Pages green, then continue the mobile interaction queue.
+- Commit `5e9c2d2` is pushed to `main`; `origin/main` matches. Pages run [#56](https://github.com/hellotian523/beautiful-py/actions/runs/53144498671) passed `build-and-test` and `deploy`.
+- The fallback regression test covers all three preview surfaces. Live failure injection on the daily view, first card, and detail modal showed the placeholder in each case; a reload after unblocking restored the image. Axe reported 0 violations with the failed modal preview. Evidence is linked above.
+- Release status: complete. Next, begin the next four-piece original artwork round with distinct subjects and preview images, then continue performance and mobile checks.
 
 ## Previous round — dark-theme contrast regression coverage
 - Base version `e7d8c03`; `main` matched `origin/main` before this round. The only code change is `tests/test_gallery_core.py`.
