@@ -13,7 +13,7 @@
 
 ---
 
-## 📂 作品目录（共 95 个精选与原创展示）
+## 📂 作品目录（共 99 个精选与原创展示）
 
 ### 🌌 殿堂级开源 WebGL / GPGPU 视觉模拟（MIT 协议完整收录）
 
@@ -97,7 +97,7 @@
 | **眼动错觉实验室 · 四幅静止的错觉画** | [`web/drift-illusion/index.html`](web/drift-illusion/index.html) | 旋转蛇、咖啡墙、赫尔曼栅格与弗雷泽螺旋：图案完全静止，却会因眼球微动在余光里旋转、倾斜、冒灰点或扭成螺旋；指针安放注视点，按「显示真相」用红色骨架揭穿错觉。 |
 | **地铁图生成器 · 程序化城市轨道图** | [`web/metro-atlas/index.html`](web/metro-atlas/index.html) | 输入种子就生成一座虚构城市的地铁图：八角走向的线路、自动合并的换乘站、穿城河道、图例与指北针，列车在线路上往返；移动指针高亮线路，点击车站查看信息。 |
 
-### 🐍 Python 桌面动画展示（23 个，标准库 `turtle` & `tkinter`，零安装）
+### 🐍 Python 桌面动画展示（27 个，标准库 `turtle` & `tkinter`，零安装）
 
 | 作品 | 路径 | 亮点说明 |
 | :--- | :--- | :--- |
@@ -124,6 +124,10 @@
 | **热传导成像板** | [`python/generative/heat_field_tk.py`](python/generative/heat_field_tk.py) | 一块 192×108 的虚拟金属板按二维热方程逐格扩散，热源与冷源被上色成热成像：热核是橙红亮白，冷核是青蓝。左键拖动加热、右键制冷，扩散速度、散热、热源强度与半径可调，三套热成像配色随时切换。 |
 | **逻辑斯蒂分岔图** | [`python/generative/logistic_bifurcation_tk.py`](python/generative/logistic_bifurcation_tk.py) | x→r·x·(1−x) 这条最简单的种群公式，随繁殖率 r 变大会经历不动点、2/4/8 倍周期直到混沌。程序逐列扫描 r 并把预热后的轨道采样点堆成密度图，左键点击可放大到 (r, x) 的任意局部，采样数、预热、速度与亮度可调。 |
 | **牛顿分形** | [`python/generative/newton_fractal_tk.py`](python/generative/newton_fractal_tk.py) | 用牛顿迭代法解 zⁿ−1=0，复平面上每个点按它收敛到的根着色：n 片“吸引盆”的边界缠成自相似的花边。画面按像素块渐进显影，左键点击放大、右键缩小，迭代上限、根次数、色相与渲染速度可调。 |
+| **彭罗斯五向菱形镶嵌** | [`python/generative/penrose_pentagrid_tk.py`](python/generative/penrose_pentagrid_tk.py) | 五族等距平行线的交点投影成厚、薄两种菱形，满足匹配规则的排列没有平移周期。可改变网格相位与菱形尺度。 |
+| **德劳内星网** | [`python/generative/delaunay_mesh_tk.py`](python/generative/delaunay_mesh_tk.py) | 逐点插入并重构外接圆冲突区，生成带青色节点光晕的三角网。左键加点，右键移除最近点。 |
+| **森林火线** | [`python/generative/forest_fire_tk.py`](python/generative/forest_fire_tk.py) | 树木、火焰、焦土与新生林构成同步元胞自动机，风向调节邻格着火概率。点击画布可点燃一处林地。 |
+| **三体共舞** | [`python/generative/three_body_dance_tk.py`](python/generative/three_body_dance_tk.py) | 三颗等质量天体沿经典八字形周期轨道追逐，使用 velocity-Verlet 积分并保留青、金、莓色轨迹尾迹。 |
 
 > 🧭 不知道从哪件看起？打开 [`learn.html`](learn.html) 查看 **9 条主题学习路径**：每条路线按由浅入深排好作品顺序，并给出一句话导读。
 

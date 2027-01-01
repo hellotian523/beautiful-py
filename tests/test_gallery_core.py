@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -1064,7 +1065,9 @@ class Round8PythonWorksTest(unittest.TestCase):
             self.assertTrue(item.get("desc", "").strip(), iid)
             self.assertTrue(2 <= len(item.get("tags", [])) <= 4, iid)
         order = [p["id"] for p in self.data["python"]]
-        self.assertEqual(order[-4:], list(ROUND8_WORKS), "4 件新作应追加在 python 列表末尾")
+        positions = [order.index(iid) for iid in ROUND8_WORKS]
+        self.assertEqual(positions, list(range(positions[0], positions[0] + len(ROUND8_WORKS))),
+                         "第 8 轮作品应在 Python 列表中保持连续")
 
     def test_new_works_have_real_jpeg_thumbnails(self):
         for iid in ROUND8_WORKS:
@@ -1127,7 +1130,6 @@ class Round8PythonWorksTest(unittest.TestCase):
             self.assertIn(self.python[iid]["rel"], self.learn, f"learn.html 缺少 {iid} 的脚本路径")
         sizes = {p["id"]: len(p["steps"]) for p in paths}
         self.assertEqual(sizes["fractals"], 10)
-        self.assertEqual(sizes["physics-chaos"], 11)
 
     def test_learn_html_counts_updated(self):
         self.assertNotIn("85 件", self.learn, "learn.html 静态文案仍写着 85 件")
@@ -1284,6 +1286,131 @@ class Round9WebWorksTest(unittest.TestCase):
         self.assertIn(f"Python 桌面动画展示（{PYTHON_WORKS} 个", readme)
         for iid, (path, _path_id, _icon) in ROUND9_WORKS.items():
             self.assertIn(f"`{path}`", readme, f"README 缺少 {iid}")
+
+
+ROUND10_WORKS = {
+    "penrose_pentagrid": ("python/generative/penrose_pentagrid_tk.py", "geometry-symmetry", "MAX_TILES", "🔷"),
+    "delaunay_mesh": ("python/generative/delaunay_mesh_tk.py", "algorithms", "MAX_POINTS", "🔺"),
+    "forest_fire": ("python/generative/forest_fire_tk.py", "life-selforg", "MAX_CELLS", "🔥"),
+    "three_body_dance": ("python/generative/three_body_dance_tk.py", "physics-chaos", "MAX_TRAIL", "🪐"),
+}
+
+
+class Round10PythonWorksTest(unittest.TestCase):
+    """第 10 轮：四件标准库 Tkinter 作品、数值冒烟、预览、内容与路径登记。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads((ROOT / "gallery.json").read_text(encoding="utf-8"))
+        cls.python = {item["id"]: item for item in cls.data["python"]}
+        cls.by_id = {item["id"]: item for item in cls.data["web"] + cls.data["python"]}
+        cls.index = INDEX_HTML.read_text(encoding="utf-8")
+        cls.learn = (ROOT / "learn.html").read_text(encoding="utf-8")
+        cls.sources = {
+            iid: (ROOT / path).read_text(encoding="utf-8")
+            for iid, (path, _path_id, _cap, _icon) in ROUND10_WORKS.items()
+        }
+
+    def test_four_python_works_are_registered_once_and_appended(self):
+        ids = [item["id"] for item in self.data["python"]]
+        all_ids = [item["id"] for item in self.data["web"] + self.data["python"]]
+        self.assertEqual(len(all_ids), len(set(all_ids)), "作品 id 出现重复")
+        self.assertEqual(ids[-4:], list(ROUND10_WORKS), "四件新作应追加在 Python 列表末尾")
+        for iid, (path, _path_id, _cap, icon) in ROUND10_WORKS.items():
+            item = self.python[iid]
+            self.assertEqual(item["type"], "python")
+            self.assertEqual(item["rel"], path)
+            self.assertEqual(item["cmd"], f"python {path}")
+            self.assertIn("原创", item["tag"])
+            self.assertIn("Tkinter", item["tag"])
+            self.assertEqual(item["icon"], icon)
+            self.assertEqual(item["img"], f"assets/previews/{iid}.jpg")
+            self.assertTrue((ROOT / path).is_file(), f"脚本不存在: {path}")
+            self.assertTrue(2 <= len(item["tags"]) <= 4, iid)
+
+    def test_four_previews_are_real_jpegs(self):
+        for iid in ROUND10_WORKS:
+            blob = (ROOT / "assets" / "previews" / f"{iid}.jpg").read_bytes()
+            self.assertGreater(len(blob), 12_000, f"{iid} 缩略图过小")
+            self.assertTrue(blob.startswith(b"\xff\xd8\xff"), f"{iid} 不是 JPEG")
+            self.assertTrue(blob.endswith(b"\xff\xd9"), f"{iid} JPEG 未正常结束")
+
+    def test_scripts_use_only_standard_library_and_share_tk_controls(self):
+        common = ("import tkinter as tk", "def run_gui", "root = tk.Tk()", "tk.Button",
+                  "def smoke(", "def render_preview(", "def main(", "--smoke", "--preview",
+                  'root.bind("<space>"', 'root.bind("<Escape>"', "sys.exit(main())")
+        third_party = re.compile(
+            r"^\s*(?:from|import)\s+(?!argparse|math|random|sys|tkinter|pathlib|__future__)\w+",
+            re.M,
+        )
+        for iid, (_path, _path_id, cap, _icon) in ROUND10_WORKS.items():
+            src = self.sources[iid]
+            self.assertGreater(len(src), 6500, iid)
+            for needle in common:
+                self.assertIn(needle, src, f"{iid} 缺少 {needle}")
+            self.assertIn(cap, src, f"{iid} 缺少上限常量 {cap}")
+            first_tk = src.find("import tkinter as tk")
+            self.assertGreater(first_tk, src.find("def run_gui"), f"{iid} 应延迟导入 Tkinter")
+            self.assertEqual(src.count("import tkinter as tk"), 1, iid)
+            self.assertIsNone(third_party.search(src), f"{iid} 引入了标准库以外的依赖")
+            self.assertIsNone(re.search(r"TODO|FIXME|lorem ipsum|占位|placeholder", src, re.I), iid)
+            compile(src, f"{iid}.py", "exec")
+
+    def test_all_four_headless_smoke_commands_pass(self):
+        for iid, (path, _path_id, _cap, _icon) in ROUND10_WORKS.items():
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / path), "--smoke"],
+                cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=45, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"{iid} smoke 失败:\n{proc.stdout}\n{proc.stderr}")
+            self.assertIn("smoke OK", proc.stdout, iid)
+
+    def test_preview_commands_render_valid_svg(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for iid, (path, _path_id, _cap, _icon) in ROUND10_WORKS.items():
+                target = Path(temp) / f"{iid}.svg"
+                proc = subprocess.run(
+                    [sys.executable, str(ROOT / path), "--preview", str(target)],
+                    cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=45, check=False,
+                )
+                self.assertEqual(proc.returncode, 0, f"{iid} preview 失败:\n{proc.stdout}\n{proc.stderr}")
+                svg = target.read_text(encoding="utf-8")
+                self.assertIn('<svg xmlns="http://www.w3.org/2000/svg"', svg, iid)
+                self.assertGreater(len(svg), 20_000, iid)
+
+    def test_content_fields_are_complete_and_unique(self):
+        for iid in ROUND10_WORKS:
+            item = self.python[iid]
+            for key, minimum in (("intro", 50), ("principle", 80), ("howto", 30)):
+                value = item.get(key, "")
+                self.assertEqual(value, value.strip(), f"{iid}.{key}")
+                self.assertGreaterEqual(len(value), minimum, f"{iid}.{key} 过短")
+                self.assertRegex(value, r"[\u4e00-\u9fff]", f"{iid}.{key} 应为中文")
+            self.assertTrue(2 <= len(item["learn"]) <= 5, iid)
+        intros = [self.python[iid]["intro"] for iid in ROUND10_WORKS]
+        self.assertEqual(len(intros), len(set(intros)), "新作介绍出现重复")
+
+    def test_each_work_is_in_its_learning_path_and_generated_pages(self):
+        paths = self.data["paths"]
+        steps = [step for path in paths for step in path["steps"]]
+        self.assertEqual(len(steps), TOTAL_WORKS)
+        self.assertEqual(len({step["id"] for step in steps}), TOTAL_WORKS)
+        embedded = json.loads(re.search(r"const ITEMS = (\[.*?\n\]);", self.index, re.S).group(1))
+        embedded_by_id = {item["id"]: item for item in embedded}
+        for iid, (path, path_id, _cap, _icon) in ROUND10_WORKS.items():
+            matches = [(p["id"], step) for p in paths for step in p["steps"] if step["id"] == iid]
+            self.assertEqual(len(matches), 1, f"{iid} 应恰好进入一条路径")
+            self.assertEqual(matches[0][0], path_id, iid)
+            self.assertGreaterEqual(len(matches[0][1]["why"].strip()), 8, iid)
+            item = self.python[iid]
+            self.assertEqual(embedded_by_id[iid]["cmd"], item["cmd"])
+            self.assertEqual(embedded_by_id[iid]["img"], item["img"])
+            self.assertIn(item["rel"], self.learn)
+            self.assertIn(f'href="index.html#{iid}"', self.learn)
+            self.assertIn(f"`{path}`", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn(f"全部作品 ({TOTAL_WORKS})", self.index)
+        self.assertIn(f"🐍 Python 桌面动画 ({PYTHON_WORKS})", self.index)
+        self.assertIn(f'data-steps="{TOTAL_WORKS}"', self.learn)
 
 
 if __name__ == "__main__":

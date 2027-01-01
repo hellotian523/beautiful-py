@@ -267,16 +267,16 @@
 
     <main id="learn-main" aria-label="学习路径列表">
 <!-- LEARN:START -->
-<div class="learn" data-paths="9" data-steps="95">
+<div class="learn" data-paths="9" data-steps="99">
   <nav class="toc" aria-label="学习路径目录">
-    <h2 class="toc-title">9 条主题路线，共 95 件作品</h2>
+    <h2 class="toc-title">9 条主题路线，共 99 件作品</h2>
     <ol class="toc-list">
       <li><a class="toc-link" href="#path-canvas-basics"><span class="toc-icon" aria-hidden="true">🎨</span><span class="toc-text"><strong>Canvas 生成艺术入门</strong><small>入门 · 20 件</small></span></a></li>
-      <li><a class="toc-link" href="#path-geometry-symmetry"><span class="toc-icon" aria-hidden="true">📐</span><span class="toc-text"><strong>曲线、对称与三维几何</strong><small>进阶 · 15 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-geometry-symmetry"><span class="toc-icon" aria-hidden="true">📐</span><span class="toc-text"><strong>曲线、对称与三维几何</strong><small>进阶 · 16 件</small></span></a></li>
       <li><a class="toc-link" href="#path-fractals"><span class="toc-icon" aria-hidden="true">🌿</span><span class="toc-text"><strong>分形与数学实验</strong><small>进阶 · 10 件</small></span></a></li>
-      <li><a class="toc-link" href="#path-physics-chaos"><span class="toc-icon" aria-hidden="true">🪐</span><span class="toc-text"><strong>物理模拟与混沌</strong><small>进阶 · 11 件</small></span></a></li>
-      <li><a class="toc-link" href="#path-life-selforg"><span class="toc-icon" aria-hidden="true">🦠</span><span class="toc-text"><strong>自组织与生命模拟</strong><small>进阶 · 7 件</small></span></a></li>
-      <li><a class="toc-link" href="#path-algorithms"><span class="toc-icon" aria-hidden="true">🧩</span><span class="toc-text"><strong>算法与交互解谜</strong><small>入门到进阶 · 7 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-physics-chaos"><span class="toc-icon" aria-hidden="true">🪐</span><span class="toc-text"><strong>物理模拟与混沌</strong><small>进阶 · 12 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-life-selforg"><span class="toc-icon" aria-hidden="true">🦠</span><span class="toc-text"><strong>自组织与生命模拟</strong><small>进阶 · 8 件</small></span></a></li>
+      <li><a class="toc-link" href="#path-algorithms"><span class="toc-icon" aria-hidden="true">🧩</span><span class="toc-text"><strong>算法与交互解谜</strong><small>入门到进阶 · 8 件</small></span></a></li>
       <li><a class="toc-link" href="#path-webgl-particles"><span class="toc-icon" aria-hidden="true">✨</span><span class="toc-text"><strong>3D 粒子与 WebGL 殿堂</strong><small>进阶到挑战 · 10 件</small></span></a></li>
       <li><a class="toc-link" href="#path-festival"><span class="toc-icon" aria-hidden="true">🎆</span><span class="toc-text"><strong>节庆与氛围特效</strong><small>入门 · 7 件</small></span></a></li>
       <li><a class="toc-link" href="#path-python-turtle"><span class="toc-icon" aria-hidden="true">🐢</span><span class="toc-text"><strong>Python 桌面动画与手绘</strong><small>入门到进阶 · 8 件</small></span></a></li>
@@ -499,9 +499,9 @@
     <header class="path-head">
       <div class="path-icon" aria-hidden="true">📐</div>
       <div class="path-headtext">
-        <p class="path-meta"><span class="path-index">路线 02</span><span class="level">进阶</span><span class="path-count">15 件作品</span></p>
+        <p class="path-meta"><span class="path-index">路线 02</span><span class="level">进阶</span><span class="path-count">16 件作品</span></p>
         <h2 id="path-geometry-symmetry-title">曲线、对称与三维几何</h2>
-        <p class="path-summary">从极坐标边界上的弦线、黄金角与谐振曲线出发，逐步过渡到莫比乌斯带、环面纽结与四维超立方体，升级成两件 WebGL 作品：极坐标万花筒与 SDF 光线步进雕塑，最后再用四幅静止图案做一个眼动错觉的实验。重点不是背公式，而是观察「同一套参数方程换个视角」会怎样改变画面。</p>
+        <p class="path-summary">从极坐标边界上的弦线、黄金角与谐振曲线出发，逐步过渡到莫比乌斯带、环面纽结与四维超立方体，再用彭罗斯五向网格铺出非周期菱形拼法；之后升级成两件 WebGL 作品，并观察静止图案如何产生眼动错觉。</p>
       </div>
     </header>
       <ol class="steps" start="1">
@@ -655,6 +655,16 @@
             <p class="step-why">旋转蛇、咖啡墙、赫尔曼栅格与弗雷泽螺旋：图案完全静止，错觉来自眼球的微动。</p>
           </div>
         </li>
+        <li class="step" id="step-geometry-symmetry-penrose_pentagrid" data-id="penrose_pentagrid">
+          <span class="step-no" aria-hidden="true">16</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#penrose_pentagrid">彭罗斯五向菱形镶嵌</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/penrose_pentagrid_tk.py</code>
+            </div>
+            <p class="step-why">五组网线交叉投影成厚薄菱形，相位条件排除平移周期。</p>
+          </div>
+        </li>
       </ol>
     <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
   </section>
@@ -775,9 +785,9 @@
     <header class="path-head">
       <div class="path-icon" aria-hidden="true">🪐</div>
       <div class="path-headtext">
-        <p class="path-meta"><span class="path-index">路线 04</span><span class="level">进阶</span><span class="path-count">11 件作品</span></p>
+        <p class="path-meta"><span class="path-index">路线 04</span><span class="level">进阶</span><span class="path-count">12 件作品</span></p>
         <h2 id="path-physics-chaos-title">物理模拟与混沌</h2>
-        <p class="path-summary">从驻波节线、波的叠加与弹簧质点开始，一路做到星系碰撞、开普勒轨道、双摆、引力弹弓与黑洞光线步进，最后用两件 Python 桌面动画模拟磁摆混沌与热传导。每条都尽量把「物理量 → 数值积分 → 画面」这条链条讲清楚。</p>
+        <p class="path-summary">从驻波节线、波的叠加与弹簧质点开始，一路做到星系碰撞、开普勒轨道、双摆、引力弹弓与黑洞光线步进，最后用 Python 动画模拟磁摆、热传导与八字三体轨道。</p>
       </div>
     </header>
       <ol class="steps" start="1">
@@ -851,8 +861,18 @@
             <p class="step-why">速度 Verlet 积分下的引力弹弓与八字三体。</p>
           </div>
         </li>
-        <li class="step" id="step-physics-chaos-black_hole" data-id="black_hole">
+        <li class="step" id="step-physics-chaos-three_body_dance" data-id="three_body_dance">
           <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#three_body_dance">三体共舞</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/three_body_dance_tk.py</code>
+            </div>
+            <p class="step-why">速度-Verlet追踪三颗等质量天体，核对周期闭合与能量漂移。</p>
+          </div>
+        </li>
+        <li class="step" id="step-physics-chaos-black_hole" data-id="black_hole">
+          <span class="step-no" aria-hidden="true">09</span>
           <div class="step-body">
             <div class="step-top">
               <a class="step-title" href="index.html#black_hole">黑洞引力透镜与吸积盘</a>
@@ -862,7 +882,7 @@
           </div>
         </li>
         <li class="step" id="step-physics-chaos-seed_constellation" data-id="seed_constellation">
-          <span class="step-no" aria-hidden="true">09</span>
+          <span class="step-no" aria-hidden="true">10</span>
           <div class="step-body">
             <div class="step-top">
               <a class="step-title" href="index.html#seed_constellation">种子星图引力 · 种子星座与引力透镜</a>
@@ -872,7 +892,7 @@
           </div>
         </li>
         <li class="step" id="step-physics-chaos-magnetic_pendulum" data-id="magnetic_pendulum">
-          <span class="step-no" aria-hidden="true">10</span>
+          <span class="step-no" aria-hidden="true">11</span>
           <div class="step-body">
             <div class="step-top">
               <a class="step-title" href="index.html#magnetic_pendulum">磁摆混沌盆地</a>
@@ -882,7 +902,7 @@
           </div>
         </li>
         <li class="step" id="step-physics-chaos-heat_field" data-id="heat_field">
-          <span class="step-no" aria-hidden="true">11</span>
+          <span class="step-no" aria-hidden="true">12</span>
           <div class="step-body">
             <div class="step-top">
               <a class="step-title" href="index.html#heat_field">热传导成像板</a>
@@ -898,9 +918,9 @@
     <header class="path-head">
       <div class="path-icon" aria-hidden="true">🦠</div>
       <div class="path-headtext">
-        <p class="path-meta"><span class="path-index">路线 05</span><span class="level">进阶</span><span class="path-count">7 件作品</span></p>
+        <p class="path-meta"><span class="path-index">路线 05</span><span class="level">进阶</span><span class="path-count">8 件作品</span></p>
         <h2 id="path-life-selforg-title">自组织与生命模拟</h2>
-        <p class="path-summary">没有中央指挥，局部规则却能长出高速公路、滑翔机、沙堆雪崩、珊瑚迷宫、鸟群、黏菌网络与分叉河网。这一组把元胞自动机、多智能体与地形侵蚀放在一起对照。</p>
+        <p class="path-summary">没有中央指挥，局部规则却能长出高速公路、滑翔机、沙堆雪崩、珊瑚迷宫、鸟群、黏菌网络、分叉河网与迎风火线。这一组把元胞自动机、多智能体与地形侵蚀放在一起对照。</p>
       </div>
     </header>
       <ol class="steps" start="1">
@@ -974,6 +994,16 @@
             <p class="step-why">雨滴冲刷、搬运与沉积，再用 D8 汇流累积显露河网。</p>
           </div>
         </li>
+        <li class="step" id="step-life-selforg-forest_fire" data-id="forest_fire">
+          <span class="step-no" aria-hidden="true">08</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#forest_fire">森林火线</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/forest_fire_tk.py</code>
+            </div>
+            <p class="step-why">风向改变八邻域点火概率，焦土会缓慢复绿。</p>
+          </div>
+        </li>
       </ol>
     <p class="path-foot"><a class="back-top" href="#top">↑ 回到目录</a></p>
   </section>
@@ -981,9 +1011,9 @@
     <header class="path-head">
       <div class="path-icon" aria-hidden="true">🧩</div>
       <div class="path-headtext">
-        <p class="path-meta"><span class="path-index">路线 06</span><span class="level">入门到进阶</span><span class="path-count">7 件作品</span></p>
+        <p class="path-meta"><span class="path-index">路线 06</span><span class="level">入门到进阶</span><span class="path-count">8 件作品</span></p>
         <h2 id="path-algorithms-title">算法与交互解谜</h2>
-        <p class="path-summary">把排序、迷宫、傅里叶变换、贝塞尔构造、光线反射与程序化地铁图做成能看、能点的玩具。建议先玩交互性最强的激光镜阵与排序之舞，再读傅里叶与 de Casteljau 的数学。</p>
+        <p class="path-summary">把排序、迷宫、傅里叶变换、贝塞尔构造、德劳内三角网、光线反射与程序化地铁图做成能看、能点的玩具。</p>
       </div>
     </header>
       <ol class="steps" start="1">
@@ -1037,8 +1067,18 @@
             <p class="step-why">拖动控制点，看 de Casteljau 每层线性插值。</p>
           </div>
         </li>
-        <li class="step" id="step-algorithms-laser_mirrors" data-id="laser_mirrors">
+        <li class="step" id="step-algorithms-delaunay_mesh" data-id="delaunay_mesh">
           <span class="step-no" aria-hidden="true">06</span>
+          <div class="step-body">
+            <div class="step-top">
+              <a class="step-title" href="index.html#delaunay_mesh">德劳内星网</a>
+              <span class="type-chip py">Python 桌面</span><code class="step-cmd">python/generative/delaunay_mesh_tk.py</code>
+            </div>
+            <p class="step-why">逐点重构外接圆冲突区，观察新站点如何折动邻近网面。</p>
+          </div>
+        </li>
+        <li class="step" id="step-algorithms-laser_mirrors" data-id="laser_mirrors">
+          <span class="step-no" aria-hidden="true">07</span>
           <div class="step-body">
             <div class="step-top">
               <a class="step-title" href="index.html#laser_mirrors">激光镜阵：点亮水晶</a>
@@ -1048,7 +1088,7 @@
           </div>
         </li>
         <li class="step" id="step-algorithms-metro_atlas" data-id="metro_atlas">
-          <span class="step-no" aria-hidden="true">07</span>
+          <span class="step-no" aria-hidden="true">08</span>
           <div class="step-body">
             <div class="step-top">
               <a class="step-title" href="index.html#metro_atlas">地铁图生成器 · 程序化城市轨道图</a>

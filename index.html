@@ -406,9 +406,9 @@
           <input id="search" type="search" placeholder="搜索名称、标签或描述（按 / 聚焦）" aria-label="搜索作品" autocomplete="off" />
         </div>
         <div class="segmented" role="group" aria-label="按类型筛选">
-          <button class="active" data-filter="all" aria-pressed="true">全部作品 (95)</button>
+          <button class="active" data-filter="all" aria-pressed="true">全部作品 (99)</button>
           <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (72)</button>
-          <button data-filter="python" aria-pressed="false">🐍 Python 桌面动画 (23)</button>
+          <button data-filter="python" aria-pressed="false">🐍 Python 桌面动画 (27)</button>
         </div>
         <label class="sortbox"><span>排序</span><select id="sort" aria-label="排序方式"></select></label>
         <button id="favOnly" class="toggle" type="button" aria-pressed="false">★ 只看收藏 <span class="count" id="favCount">0</span></button>
@@ -2660,6 +2660,98 @@
                   "把收敛到的根编号当作颜色，盆与盆之间的分形边界就自然显现",
                   "z=0 处导数为零，迭代会失效，需要单独当作奇点处理",
                   "按行分块、每帧只算一小批像素，就能让大图平滑地渐进显影"
+            ]
+      },
+      {
+            "id": "penrose_pentagrid",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "镶嵌",
+                  "几何",
+                  "数学"
+            ],
+            "title": "彭罗斯五向菱形镶嵌",
+            "desc": "五族等距平行线的交点投影成厚、薄两种菱形，满足匹配规则的排列没有平移周期。可改变网格相位与菱形尺度。",
+            "cmd": "python python/generative/penrose_pentagrid_tk.py",
+            "img": "assets/previews/penrose_pentagrid.jpg",
+            "icon": "🔷",
+            "intro": "深蓝底色上，蓝绿厚菱形与紫色薄菱形铺成一片没有平移周期的纹样。细金线把每块菱形再分出一道内层轮廓，五向星形的旋纹在画面各处浮现。点击换相位，整体排布会改变，但两种边长与拼接规则都保持不变。",
+            "principle": "五个单位方向彼此相差 72 度。对每组平行线记录所在格子的整数编号，再将五个编号沿对应方向相加投影到屏幕。每次两族网线相交时，四个相邻格子便投影成一块菱形。五个网格相位之和取整数，投影后的菱形就满足彭罗斯匹配规则，避免出现平移周期；边长滑杆只改变整体尺度。",
+            "howto": "运行脚本打开窗口。点击「换相位」生成新的非周期排列，滑杆调整菱形边长；空格显示或隐藏菱形内外边线，R 换相位，左右方向键改变尺度，Esc 退出。",
+            "learn": [
+                  "五向投影把五维整数编号映射到平面",
+                  "厚、薄菱形共用相同边长",
+                  "相位和决定拼接是否遵守匹配规则"
+            ]
+      },
+      {
+            "id": "delaunay_mesh",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "三角剖分",
+                  "算法",
+                  "几何"
+            ],
+            "title": "德劳内星网",
+            "desc": "逐点插入并重构外接圆冲突区，生成带青色节点光晕的三角网。左键加点，右键移除最近点。",
+            "cmd": "python python/generative/delaunay_mesh_tk.py",
+            "img": "assets/previews/delaunay_mesh.jpg",
+            "icon": "🔺",
+            "intro": "青色站点沿着圆环和内层星尘散开，靛蓝、青绿与莓紫色的三角薄面把它们连成一张轻盈的星网。点位稀疏处会拉出长边，密集处则铺开短而细的碎面。左键增加一个站点，右键移走最近的节点，网面会即时重新折叠。",
+            "principle": "Bowyer–Watson 逐点构造三角网。每加入一个站点，就找出外接圆包含它的三角形并删除；被删除区域的边界与新点相连，形成新的三角形。反复处理后，任何三角形的外接圆都不再含有其它站点，这条空圆性质让网格避免过瘦的三角形。实现用有向面积判断顺逆时针，再用行列式测试点是否落在外接圆中。",
+            "howto": "运行脚本打开窗口。左键在画布上增加站点，右键删除附近最近的站点；「换种子」重新生成点云，空格显示或隐藏节点，R 换种子。边缘至少保留 12 个点，站点总数有上限，Esc 退出。",
+            "learn": [
+                  "外接圆空圆性质刻画 Delaunay 网格",
+                  "凹腔边界决定新三角形",
+                  "局部增点会牵动周围的网面"
+            ]
+      },
+      {
+            "id": "forest_fire",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "元胞自动机",
+                  "生态",
+                  "模拟"
+            ],
+            "title": "森林火线",
+            "desc": "树木、火焰、焦土与新生林构成同步元胞自动机，风向调节邻格着火概率。点击画布可点燃一处林地。",
+            "cmd": "python python/generative/forest_fire_tk.py",
+            "img": "assets/previews/forest_fire.jpg",
+            "icon": "🔥",
+            "intro": "浓密的翡翠树林中，一道橙金色火线蜿蜒向前，燃过的格子留下深色焦土，空隙又慢慢长出新树。火势会因风向改变而偏转，也会在稀疏的林间减弱。点击任一格可以落下一粒火星，观察它如何与原有火线相遇。",
+            "principle": "每一步先读取整张旧网格，再同步写入新网格。燃烧格变成焦土，树木根据八邻域燃烧格数量计算点火概率；每个邻格的概率再按风向与传播方向加权，合成概率为 1 减去所有未点燃概率的乘积。焦土与空地按较低概率长回树木，固定随机种子让初始林地可复现。",
+            "howto": "运行脚本后火线会自动传播。点击画布为树木、焦土或空格点火；空格暂停或继续，N 单步，R 重播并换种子。风向滑杆可将风势从左调到右，Esc 退出。",
+            "learn": [
+                  "同步更新避免单格顺序影响整片林地",
+                  "风势改变邻格点火概率",
+                  "焦土复绿让模型具有循环"
+            ]
+      },
+      {
+            "id": "three_body_dance",
+            "type": "python",
+            "tag": "Python Tkinter · 原创",
+            "tags": [
+                  "引力",
+                  "数值积分",
+                  "天体"
+            ],
+            "title": "三体共舞",
+            "desc": "三颗等质量天体沿经典八字形周期轨道追逐，使用 velocity-Verlet 积分并保留青、金、莓色轨迹尾迹。",
+            "cmd": "python python/generative/three_body_dance_tk.py",
+            "img": "assets/previews/three_body_dance.jpg",
+            "icon": "🪐",
+            "intro": "青、金、莓色三颗恒星沿着同一条八字形轨迹轮流领舞，穿过中心时彼此交换前后位置。它们的彩色尾迹留下上一圈运动的记忆，右下角显示模拟时间与总能量。调高模拟速度，看三体交叉的节拍怎样加快。",
+            "principle": "三颗质量相同的天体只受另外两颗的牛顿引力。每个时间步先用当前位置算加速度，把速度推进半步后更新位置，再用新位置重算加速度并补完速度半步，这就是 velocity-Verlet 积分。初始速度向量相加为零，数值误差则由总能量漂移检查，避免简单显式欧拉法逐步注入能量。",
+            "howto": "运行脚本打开窗口，八字轨道会自动推进。点击「暂停」或按空格冻结画面，速度滑杆调整每帧积分步数，R 恢复初值与轨迹，Esc 退出。",
+            "learn": [
+                  "速度-Verlet 交替更新位置和速度",
+                  "对称初值令三体总动量为零",
+                  "能量漂移可衡量积分误差"
             ]
       }
 ];
