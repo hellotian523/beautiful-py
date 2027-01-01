@@ -1,15 +1,13 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 13:11 UTC.
+Updated 2027-01-01 13:16 UTC.
 
-## Current round — daily preview failure fallback
-- Base version `eeb3c50`; `main` matched `origin/main` before this round. Only `index.html` and `tests/test_gallery_core.py` are changed for this round.
-- A browser route blocked the daily preview `spring_wave.jpg`. Before the fix, the image was complete with `naturalWidth=0`, and `#dailyMedia` lacked `noimg`, leaving no fallback. Added an `onerror` handler to activate the existing placeholder styling, plus a regression test.
-- Python 3.11.15 `run.py --check`, all 142 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/daily-fallback-check-311-eeb3c50.txt`, `daily-fallback-tests-311-eeb3c50.txt`, and `daily-fallback-build-311-eeb3c50.txt`.
-- Local failure and recovery evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/daily-image-fail-local.txt` and `daily-image-recovery-local.txt`. The failed image exposed the placeholder with `noimg=true`; after removing the route and reloading, the 960px image loaded and `noimg=false`.
-- Commit `7f039ec` is pushed to `main`; `origin/main` matches. Pages run [#54](https://github.com/hellotian523/beautiful-py/actions/runs/53142496450) passed `build-and-test` and `deploy`.
-- The live Pages failure injection confirmed that blocking `spring_wave.jpg` sets `#dailyMedia.noimg`, hides the failed image and reveals the placeholder. After removing the route and reloading, the 960px preview loaded and the fallback class cleared. Axe reported 0 violations in the blocked-image state. Evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/daily-image-fail-live-7f039ec.txt`, `daily-image-fail-live-a11y-7f039ec.json`, and `daily-image-recovery-live-7f039ec.txt`.
-- Release status: complete. Next, assess other image fallback and narrow-screen interactions for the next small verified fix.
+## Current round — preview image fallback coverage
+- Base version `1e697b4`; `main` matched `origin/main` before this round. Only `tests/test_gallery_core.py` is changed so far. The daily fallback implementation was published in `7f039ec`, and handoff commit `1e697b4` passed Pages run [#55](https://github.com/hellotian523/beautiful-py/actions/runs/53143260723).
+- Failure injection verified placeholders in the daily feature, cards, and detail modal after their `spring_wave.jpg` or `lantern_sky.jpg` request was blocked. Removing the route and reloading restored the 960px image. Axe found 0 violations with the failed image and modal visible.
+- Expanded the regression test to require fallback handlers and hidden-image placeholder styling on all three preview surfaces. Python 3.11.15 `run.py --check`, all 142 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/image-fallbacks-check-311-1e697b4.txt`, `image-fallbacks-tests-311-1e697b4.txt`, and `image-fallbacks-build-311-1e697b4.txt`.
+- Browser evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/card-image-fail-live.txt`, `modal-image-fail-live.txt`, `daily-image-fail-live-7f039ec.txt`, `daily-image-fail-live-a11y-7f039ec.json`, and `daily-image-recovery-live-7f039ec.txt`. Local daily failure/recovery evidence is in `daily-image-fail-local.txt` and `daily-image-recovery-local.txt`.
+- Release status: test coverage validated locally, not yet committed. Next, push this test and handoff update, confirm Pages green, then continue the mobile interaction queue.
 
 ## Previous round — dark-theme contrast regression coverage
 - Base version `e7d8c03`; `main` matched `origin/main` before this round. The only code change is `tests/test_gallery_core.py`.
