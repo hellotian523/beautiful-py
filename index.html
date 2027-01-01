@@ -3454,6 +3454,7 @@
       const media = $("dailyMedia");
       const img = $("dailyImg");
       media.classList.toggle("noimg", !it.img);
+      img.onerror = () => media.classList.add("noimg");
       if (it.img) { img.src = it.img; img.alt = `${it.title} 预览图`; } else { img.removeAttribute("src"); img.alt = ""; }
       $("dailyPlaceholder").textContent = it.icon || "✨";
       const go = $("dailyGo");

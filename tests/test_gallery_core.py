@@ -452,6 +452,10 @@ class IndexFeaturesTest(unittest.TestCase):
             r'<div class="resultline" role="region" aria-label="作品浏览状态与快捷键">[\s\S]*?class="hintkeys"',
         )
 
+    def test_daily_preview_falls_back_when_image_load_fails(self):
+        self.assertIn('img.onerror = () => media.classList.add("noimg");', self.html)
+        self.assertIn(".daily-media.noimg img { display: none; }", self.html)
+
     def test_keyboard_and_hash_anchors(self):
         for needle in ('e.key === "/"', '"Escape"', '"ArrowLeft"', '"ArrowRight"', '"Enter"',
                        "hashchange", "popstate", "history.pushState", "history.replaceState", "located"):

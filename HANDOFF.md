@@ -1,8 +1,15 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 12:42 UTC.
+Updated 2027-01-01 13:04 UTC.
 
-## Current round — dark-theme contrast regression coverage
+## Current round — daily preview failure fallback
+- Base version `eeb3c50`; `main` matched `origin/main` before this round. Only `index.html` and `tests/test_gallery_core.py` are changed for this round.
+- A browser route blocked the daily preview `spring_wave.jpg`. Before the fix, the image was complete with `naturalWidth=0`, and `#dailyMedia` lacked `noimg`, leaving no fallback. Added an `onerror` handler to activate the existing placeholder styling, plus a regression test.
+- Python 3.11.15 `run.py --check`, all 142 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/daily-fallback-check-311-eeb3c50.txt`, `daily-fallback-tests-311-eeb3c50.txt`, and `daily-fallback-build-311-eeb3c50.txt`.
+- Local failure and recovery evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/daily-image-fail-local.txt` and `daily-image-recovery-local.txt`. The failed image exposed the placeholder with `noimg=true`; after removing the route and reloading, the 960px image loaded and `noimg=false`.
+- Release status: local validation complete, not yet committed. Next, publish and verify Actions plus the same blocked-image scenario on Pages.
+
+## Previous round — dark-theme contrast regression coverage
 - Base version `e7d8c03`; `main` matched `origin/main` before this round. The only code change is `tests/test_gallery_core.py`.
 - Expanded the tertiary-text contrast regression test to cover the dark root palette plus both light-theme declarations, and both `--bg` and `--bg-glow` for every palette.
 - Python 3.11.15 `run.py --check`, all 141 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/theme-contrast-check-311-e7d8c03.txt`, `theme-contrast-tests-311-e7d8c03.txt`, and `theme-contrast-build-311-e7d8c03.txt`.
