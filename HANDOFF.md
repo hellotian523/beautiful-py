@@ -1,6 +1,13 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 07:19 UTC.
+Updated 2027-01-01 08:07 UTC.
+
+## Current round — light-theme text contrast
+- Base version `0dfb98c`; `main` matched `origin/main` before this round. Only `index.html` and `tests/test_gallery_core.py` are changed for this round so far.
+- Both light-theme `--ink-3` declarations now use `#56647a`. The regression test checks both the page base `#f1f3f7` and radial-glow color `#dbe5f8`. The prior in-progress color `#616d83` measured 4.1196:1 on the glow. The new color measures 5.4016:1 on the base and 4.7363:1 on the glow.
+- Python 3.11.15 local checks passed: `run.py --check`, all 140 tests, `run.py --build`, and `git diff --check`. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/a11y-contrast-check-311-0dfb98c.txt`, `a11y-contrast-tests-311-0dfb98c.txt`, and `a11y-contrast-build-311-0dfb98c.txt`.
+- Local browser check at 360×800 selected the light theme. The statistics text and search placeholder both rendered as `rgb(86, 100, 122)`, while document and body widths stayed 360px. Evidence is `D:/ProgramsGroup/wangjv/beautiful-proof-1231/a11y-contrast-browser-360x800-0dfb98c.txt`.
+- Release status: not yet committed or pushed. Next, commit only this round, verify the Pages workflow and live rendering, then proceed to the next queued improvement.
 
 ## Published state
 - Repository `D:/ProgramsGroup/beautiful-py`, origin `https://github.com/hellotian523/beautiful-py.git`. Performance commit `2849919` and Pages action update `e7c144d` are pushed to `main`. `origin/main` matched after each push.

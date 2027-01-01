@@ -421,6 +421,24 @@ class IndexFeaturesTest(unittest.TestCase):
         self.assertIn("vag.theme.v1", self.html)
         self.assertIn('id="themeBtn"', self.html)
 
+    def test_light_theme_tertiary_text_meets_aa_contrast(self):
+        blocks = re.findall(
+            r':root(?::not\(\[data-theme="dark"\]\)|\[data-theme="light"\])\s*\{([^}]*)\}', self.html
+        )
+        self.assertEqual(len(blocks), 2, "浅色主题需覆盖系统跟随与手动选择")
+
+        def luminance(color):
+            channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels]
+            return sum(weight * value for weight, value in zip((0.2126, 0.7152, 0.0722), linear))
+
+        for block in blocks:
+            colors = dict(re.findall(r"(--(?:bg|bg-glow|ink-3)):\s*(#[0-9a-fA-F]{6});", block))
+            self.assertEqual(set(colors), {"--bg", "--bg-glow", "--ink-3"})
+            for background in ("--bg", "--bg-glow"):
+                high, low = sorted((luminance(colors["--ink-3"]), luminance(colors[background])), reverse=True)
+                self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5, background)
+
     def test_keyboard_and_hash_anchors(self):
         for needle in ('e.key === "/"', '"Escape"', '"ArrowLeft"', '"ArrowRight"', '"Enter"',
                        "hashchange", "popstate", "history.pushState", "history.replaceState", "located"):
