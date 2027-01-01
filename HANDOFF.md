@@ -1,12 +1,12 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 06:38 UTC.
+Updated 2027-01-01 07:19 UTC.
 
 ## Published state
-- Repository `D:/ProgramsGroup/beautiful-py`, origin `https://github.com/hellotian523/beautiful-py.git`. Performance commit `2849919` is pushed to `main`, and `origin/main` matched it after push. This record contains the deployment checks for that commit.
+- Repository `D:/ProgramsGroup/beautiful-py`, origin `https://github.com/hellotian523/beautiful-py.git`. Performance commit `2849919` and Pages action update `e7c144d` are pushed to `main`. `origin/main` matched after each push.
 - Round 10 is published. The catalog has 72 Web and 27 Python works, 99 total. Four original Python/Tkinter works are registered with explanations and previews.
-- Pages run [#42](https://github.com/hellotian523/beautiful-py/actions/runs/53081279382) for Round 10, [#43](https://github.com/hellotian523/beautiful-py/actions/runs/53087168078) for its handoff, and latest performance run [#44](https://github.com/hellotian523/beautiful-py/actions/runs/53100007863) all succeeded. Run #44 was triggered by `2849919`. Its `build-and-test` and `deploy` jobs passed in 14s and 9s. Node.js 20 deprecation warnings remain for the existing Actions versions, which GitHub currently forces onto Node.js 24.
-- Live site [Visual Art Gallery](https://hellotian523.github.io/beautiful-py/) displays 99 of 99 works. Python filtering displays 27. The four Round 10 detail views and both changed preview details loaded. At 360×800, the live document stayed 360px wide with no page-level horizontal overflow.
+- Pages runs [#42](https://github.com/hellotian523/beautiful-py/actions/runs/53081279382), [#43](https://github.com/hellotian523/beautiful-py/actions/runs/53087168078), [#44](https://github.com/hellotian523/beautiful-py/actions/runs/53100007863), [#45](https://github.com/hellotian523/beautiful-py/actions/runs/53102217826), and [#46](https://github.com/hellotian523/beautiful-py/actions/runs/53103202263) all succeeded. Performance run #44 was triggered by `2849919`; CI update run #46 was triggered by `e7c144d`. Both jobs in #46 passed in 10s each, with no deprecation annotations.
+- Live site [Visual Art Gallery](https://hellotian523.github.io/beautiful-py/) displays 99 of 99 works. Python filtering displays 27. The four Round 10 detail views and both changed preview details loaded. At 360×800, the live document stayed 360px wide with no page-level horizontal overflow. Modal ArrowRight navigation, Escape close, and focus restoration worked in the live browser.
 
 ## Deployment diagnosis
 - Pages run #40, triggered by `e9aef57`, failed in `build-and-test` at `Run Repository Tests`. The fetched catalog had 72 Web, 23 Python, and 95 total entries while tests still pinned 70, 23, and 93. The same workflow commands reproduced 20 count assertion failures. Catalog checking and the build passed.
@@ -19,4 +19,10 @@ Updated 2027-01-01 06:38 UTC.
 - The Pages artifact decreased from 11.6 MB in run #43 to 10.3 MB in run #44, approximately 11.2% smaller. Gallery cards already use native `loading="lazy"` and `decoding="async"`, so no loading code needed to change.
 - Local verification used Python 3.11.15. `run.py --check`, all 139 unittest cases, `run.py --build`, and `git diff --check` passed. Logs are in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/performance-check-311-a0803cf.txt`, `performance-tests-311-a0803cf.txt`, and `performance-build-311-a0803cf.txt`.
 - Local and live browser checks confirmed the 99-item gallery and both changed previews load. The JPEGs rendered at 1280×720 and 1490×989. The live Python filter showed 27 works and the 360×800 viewport had no horizontal overflow.
-- Release status: commit `2849919` is published, run #44 and both jobs are green, and live checks passed. Next, continue with a measured interaction or CI quality improvement.
+- Release status: preview commit `2849919` and CI action update `e7c144d` are published. Run #46 is green and live checks after Pages deployment run #49 passed. Next, continue with a measured interaction or accessibility improvement.
+
+## CI workflow maintenance
+- Updated only `.github/workflows/deploy.yml` to `actions/checkout@v7`, `actions/setup-python@v7`, `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`, and `actions/deploy-pages@v5`. Python stays at 3.11. Workflow permissions and job structure are unchanged.
+- Local `run.py --check`, all 139 unittest cases, `run.py --build`, and `git diff --check` passed. Logs are in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/ci-node24-check-311-b373120.txt`, `ci-node24-tests-311-b373120.txt`, and `ci-node24-build-311-b373120.txt`.
+- Run #46 passed `build-and-test` and `deploy` in 10s each and the run summary had no annotations. Pages artifact remained 10.3 MB.
+- `.github/workflows/trend_tracker.yml` was left unchanged. It is a separate scheduled workflow that creates or updates a public issue, so it was not dispatched during this Pages-focused change.
