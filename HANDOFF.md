@@ -1,6 +1,6 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 11:18 UTC.
+Updated 2027-01-01 11:49 UTC.
 
 ## Current round — named navigation landmarks
 - Base version `c13e917`; `main` matched `origin/main` before this round. The only code changes are in `index.html` and `tests/test_gallery_core.py`.
@@ -8,7 +8,10 @@ Updated 2027-01-01 11:18 UTC.
 - Python 3.11.15 `run.py --check`, all 141 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-check-311-c13e917.txt`, `landmark-tests-311-c13e917.txt`, and `landmark-build-311-c13e917.txt`.
 - Local axe found 0 violations in light and dark themes. Its color-contrast rule still reports one incomplete group because the body uses a radial gradient, so text over that gradient needs human evaluation. The affected theme tokens are covered by the prior contrast calculation and regression test. Evidence is `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-a11y-light-c13e917.json` and `landmark-a11y-dark-c13e917.json`.
 - At 360×800 the local page stayed 360px wide, rendered all 99 cards, and exposed both named regions. Evidence is `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-browser-360x800-c13e917.txt`.
-- Release status: local validation complete, not yet committed. Next, push the scoped change, verify Pages jobs and repeat the live audit.
+- Commit `b94e75b` is pushed to `main`; `origin/main` matches. Pages run [#50](https://github.com/hellotian523/beautiful-py/actions/runs/53132149063) passed `build-and-test` and `deploy` for that commit.
+- Live gallery shows all 99 works, with 27 after Python filtering. At 360×800 both the document and body remain 360px wide. Named regions are present. Axe reports 0 violations in the default and dark themes. Color contrast remains one incomplete axe rule because it cannot resolve text backgrounds through the radial gradient. Manual token-pair measurements are recorded in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-light-color-matrix.txt`; `--ink-3` is at least 4.74:1 over the gradient endpoints and 5.16:1 on the light secondary surface.
+- Browser evidence is in `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-live-360x800-b94e75b.txt`, `landmark-live-python-filter-b94e75b.txt`, `landmark-a11y-live-default-b94e75b.json`, and `landmark-a11y-live-dark-b94e75b.json`. Local axe evidence is in `landmark-a11y-light-c13e917.json` and `landmark-a11y-dark-c13e917.json`.
+- Release status: complete. Next, inspect the remaining accessibility and mobile interaction surface for a verified, small improvement.
 
 ## Previous round — light-theme text contrast
 - Base version `0dfb98c`; `main` matched `origin/main` before this round. Only `index.html` and `tests/test_gallery_core.py` are changed for this round so far.
