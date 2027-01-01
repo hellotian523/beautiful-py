@@ -1,8 +1,16 @@
 # beautiful-py handoff
 
-Updated 2027-01-01 08:29 UTC.
+Updated 2027-01-01 11:18 UTC.
 
-## Current round — light-theme text contrast
+## Current round — named navigation landmarks
+- Base version `c13e917`; `main` matched `origin/main` before this round. The only code changes are in `index.html` and `tests/test_gallery_core.py`.
+- Axe on the deployed gallery initially found five unlabelled toolbar controls and one keyboard-help paragraph outside a landmark. Added named regions for the filter toolbar and result/shortcut row, plus a regression test for both.
+- Python 3.11.15 `run.py --check`, all 141 tests, `run.py --build`, and `git diff --check` passed. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-check-311-c13e917.txt`, `landmark-tests-311-c13e917.txt`, and `landmark-build-311-c13e917.txt`.
+- Local axe found 0 violations in light and dark themes. Its color-contrast rule still reports one incomplete group because the body uses a radial gradient, so text over that gradient needs human evaluation. The affected theme tokens are covered by the prior contrast calculation and regression test. Evidence is `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-a11y-light-c13e917.json` and `landmark-a11y-dark-c13e917.json`.
+- At 360×800 the local page stayed 360px wide, rendered all 99 cards, and exposed both named regions. Evidence is `D:/ProgramsGroup/wangjv/beautiful-proof-1231/landmark-browser-360x800-c13e917.txt`.
+- Release status: local validation complete, not yet committed. Next, push the scoped change, verify Pages jobs and repeat the live audit.
+
+## Previous round — light-theme text contrast
 - Base version `0dfb98c`; `main` matched `origin/main` before this round. Only `index.html` and `tests/test_gallery_core.py` are changed for this round so far.
 - Both light-theme `--ink-3` declarations now use `#56647a`. The regression test checks both the page base `#f1f3f7` and radial-glow color `#dbe5f8`. The prior in-progress color `#616d83` measured 4.1196:1 on the glow. The new color measures 5.4016:1 on the base and 4.7363:1 on the glow.
 - Python 3.11.15 local checks passed: `run.py --check`, all 140 tests, `run.py --build`, and `git diff --check`. Logs are `D:/ProgramsGroup/wangjv/beautiful-proof-1231/a11y-contrast-check-311-0dfb98c.txt`, `a11y-contrast-tests-311-0dfb98c.txt`, and `a11y-contrast-build-311-0dfb98c.txt`.

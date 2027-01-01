@@ -439,6 +439,16 @@ class IndexFeaturesTest(unittest.TestCase):
                 high, low = sorted((luminance(colors["--ink-3"]), luminance(colors[background])), reverse=True)
                 self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5, background)
 
+    def test_gallery_controls_and_hints_are_in_named_landmarks(self):
+        self.assertRegex(
+            self.html,
+            r'<div class="toolbar" id="toolbar" role="region" aria-label="作品筛选与显示选项">[\s\S]*?id="search"[\s\S]*?id="tagbar"',
+        )
+        self.assertRegex(
+            self.html,
+            r'<div class="resultline" role="region" aria-label="作品浏览状态与快捷键">[\s\S]*?class="hintkeys"',
+        )
+
     def test_keyboard_and_hash_anchors(self):
         for needle in ('e.key === "/"', '"Escape"', '"ArrowLeft"', '"ArrowRight"', '"Enter"',
                        "hashchange", "popstate", "history.pushState", "history.replaceState", "located"):
