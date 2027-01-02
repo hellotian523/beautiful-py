@@ -406,8 +406,8 @@
           <input id="search" type="search" placeholder="搜索名称、标签或描述（按 / 聚焦）" aria-label="搜索作品" autocomplete="off" />
         </div>
         <div class="segmented" role="group" aria-label="按类型筛选">
-          <button class="active" data-filter="all" aria-pressed="true">全部作品 (99)</button>
-          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (72)</button>
+          <button class="active" data-filter="all" aria-pressed="true">全部作品 (100)</button>
+          <button data-filter="web" aria-pressed="false">🌐 Web 在线交互 (73)</button>
           <button data-filter="python" aria-pressed="false">🐍 Python 桌面动画 (27)</button>
         </div>
         <label class="sortbox"><span>排序</span><select id="sort" aria-label="排序方式"></select></label>
@@ -509,6 +509,28 @@
   <script src="assets/gallery-core.js"></script>
   <script>
     const ITEMS = [
+      {
+            "id": "tidal_beacon",
+            "type": "web",
+            "tag": "Web Canvas · 原创",
+            "tags": [
+                  "自然",
+                  "生成艺术"
+            ],
+            "title": "潮汐灯塔",
+            "desc": "红白灯塔立在礁石上，灯束扫过晚霞。海浪一层层涌来，把满月的倒影揉成碎金。",
+            "url": "web/tidal-beacon/index.html",
+            "img": "assets/previews/tidal_beacon.jpg",
+            "icon": "🌊",
+            "intro": "先看远山脚下细密的水纹，再把视线移到画面下方。近处的浪峰又高又宽，掠过礁石时会盖住一部分岩面。沿着金色碎光向上看，就能找到月亮。",
+            "principle": "把三条波长不同的正弦或余弦曲线相加，得到每道浪的轮廓。将行号归一化后取 1.6 次方，让远处的浪挤在地平线附近。用同一条曲线计算反光的高度，让碎光随波起伏。先画远浪，再叠上缓存的礁岸，最后画近浪，就能看到潮水拍上岩石。",
+            "howto": "点击右上角的按钮暂停或继续。也可以按 Tab 聚焦按钮，再按空格或回车。系统开启减弱动态时，画面默认静止。",
+            "learn": [
+                  "叠加不同波长的曲线",
+                  "用幂函数表现远近疏密",
+                  "在远浪与近浪之间插入礁岸"
+            ]
+      },
       {
             "id": "lantern_sky",
             "type": "web",

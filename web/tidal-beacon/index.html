@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮汐灯塔</title>
+<style>
+  body{margin:0;background:#08172d}
+  canvas{display:block;width:100%;height:100vh;height:100dvh}
+  button{position:fixed;right:16px;top:16px;min-height:44px;padding:0 18px;color:#fff1d4;background:#0c2139e6;border:1px solid #ead8b488;border-radius:24px;cursor:pointer}
+  button:focus-visible{outline:3px solid #ffdf95;outline-offset:3px}
+</style>
+<main>
+  <canvas role="img" aria-label="一轮杏色满月悬在远山上方，红白灯塔向海面投出金色光束，青蓝色波浪将月影分成碎金。"></canvas>
+  <button type="button">暂停动画</button>
+</main>
+<script>
+const canvas=document.querySelector('canvas')
+const sky=document.createElement('canvas'), coast=document.createElement('canvas')
+const button=document.querySelector('button'), motion=matchMedia('(prefers-reduced-motion: reduce)')
+const {PI,sin,cos,min,max}=Math
+let c,w,h,sea,mx,tx,ty,unit,t=0,last,frame,playing
+
+function gradient(y1,y2,...colors){
+  const g=c.createLinearGradient(0,y1,0,y2)
+  colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color))
+  return g
+}
+function oval(x,y,rx,ry,color){
+  c.fillStyle=color
+  c.beginPath()
+  c.ellipse(x,y,rx,ry,0,0,2*PI)
+  c.fill()
+}
+function halo(x,y,r,color){
+  const g=c.createRadialGradient(x,y,0,x,y,r)
+  g.addColorStop(0,color)
+  g.addColorStop(1,'#ff985000')
+  oval(x,y,r,r,g)
+}
+function poly(color,...points){
+  c.fillStyle=color
+  c.beginPath()
+  for(let i=0;i<points.length;i+=2)c.lineTo(points[i],points[i+1])
+  c.fill()
+}
+function rect(color,...args){
+  c.fillStyle=color
+  c.fillRect(...args)
+}
+function paintSky(){
+  let seed=72
+  function rand(){
+    seed=seed*16807%2147483647
+    return seed/2147483647
+  }
+  const my=sea-h*.225, r=min(h*.142,w*.157)
+  rect(gradient(0,sea,'#071932','#144469','#4d819a','#e59483','#ffcf8c'),0,0,w,sea+1)
+  for(let i=0;i<360;i++){
+    const x=rand()*w,y=rand()*sea*.72,s=rand()**4
+    oval(x,y,.35+s,.35+s,'#ffefcea8')
+    if(s>.93){
+      rect('#fff2cb99',x-.35,y-4,.7,8)
+      rect('#fff8df99',x-3,y-.35,6,.7)
+    }
+  }
+  halo(mx,my,3.2*r,'#ff9e5ac9')
+  halo(mx,my,1.35*r,'#ffdb86')
+  oval(mx,my,r,r,gradient(my-r,my+r,'#fffbe0','#ffe299','#ff9a62'))
+  for(let i=0;i<23;i++){
+    const x=rand()*w,y=sea*(.4+.54*rand()),size=20+rand()*110
+    for(let j=0;j<9;j++){
+      const len=rand()*size
+      oval(x+rand()*size*.7,y+rand()*8,len,.3+rand()*1.4,j%3?'#ffe3b244':'#df787331')
+    }
+  }
+  for(let i=0;i<6;i++){
+    const x=mx+r*(.4+i*.28),y=my+r*(.15+sin(i*3)*.12-i*.08)
+    const a=2+rand()*4
+    c.beginPath()
+    c.moveTo(x-a*1.6,y-a*.7)
+    c.quadraticCurveTo(x-a*.6,y-a*.8,x,y)
+    c.quadraticCurveTo(x+a*.45,y-1.2*a,x+a*1.6,y-a)
+    c.quadraticCurveTo(x+a*.6,y-a*.8,x,y+a*.5)
+    c.quadraticCurveTo(x-a*.9,y-a*.6,x-a*1.6,y-a*.7)
+    c.fillStyle='#14263b'
+    c.fill()
+  }
+  for(let j=0;j<3;j++){
+    c.beginPath()
+    c.moveTo(0,sea+2)
+    for(let x=0;x<w+2;x+=2){
+      const u=x/w,a=u*23+2*j
+      const rise=1.7+sin(a)*.68+.26*cos(a*2.6)+sin(a*7)*.11+rand()*.07
+      c.lineTo(x,sea+5*j-h*(.022+.051*Math.abs(u-.4))*rise)
+    }
+    c.lineTo(w,sea+2)
+    c.fillStyle=['#b36c73','#635875','#243e5b'][j]
+    c.fill()
+  }
+  // A fixed grain keeps the sky still while the sea moves.
+  const pixels=c.getImageData(0,0,sky.width,sky.height)
+  for(let i=0;i<pixels.data.length;i+=4){
+    const n=(rand()-.5)*11
+    for(let j=i;j<i+3;j++)pixels.data[j]+=n
+  }
+  c.putImageData(pixels,0,0)
+}
+
+function paintCoast(){
+  c.save()
+  c.translate(tx,ty)
+  c.scale(unit,unit)
+  const ink='#0a1d34', rust='#cd4033', cream='#ffdc9a', slate='#304860'
+  // The lantern room is the local origin, 170 units above the horizon.
+  const edge=(w-tx)/unit,base=(h-ty)/unit
+  poly(ink,-162,base,-150,229,-133,218,-124,192,-90,190,-76,161,-54,160,-33,142,32,139,50,145,78,145,108,151,edge+1,124,edge+1,base)
+  for(const [x,y,s,drop] of [[-126,192,33,38],[-76,161,27,43],[-33,142,36,28],[6,146,49,46],[68,148,18,40],[95,150,36,26],[142,139,54,38],[207,135,25,42],[-51,176,42,34],[-10,193,61,29],[61,184,27,35],[112,177,49,40],[-98,205,35,39],[172,169,40,32]]){
+    poly(slate,x-18,y+drop,x,y,x+s,y+3,x+s*.6,y+12,x+s*.4,y+drop*.76,x-12,y+drop+9)
+    poly('#795662',x-18,y+drop,x,y,x+s,y+3,x+s*.2,y+6,x-7,y+drop*.7)
+    poly('#d47a58',x-8,y+drop*.44,x,y,x+s,y+3,x+1,y+2)
+  }
+  for(const [x,y,s] of [[77,148,39],[95,151,54],[113,156,30],[133,151,65],[157,145,47],[183,148,71],[217,149,46]]){
+    rect(ink,x-1,y-s,2,s+4)
+    for(let i=1;i<=7;i++){
+      const a=y-s+i*s*.135,b=s*(.04+i*.021)
+      poly(ink,x-b,a,x,a-s*.3,x+b,a,x,a-s*.05)
+    }
+  }
+  rect(cream,23,118,45,26)
+  rect('#913f3d',43,111,23,33)
+  rect(ink,58,95,6,20)
+  poly(rust,17,119,29,102,58,102,43,119)
+  poly(ink,39,119,56,99,72,119)
+  for(const x of [32,49,59])rect('#ffbf52',x,124,5,9)
+  rect(ink,25,140,43,6)
+  poly(cream,-14,12,14,12,25,143,-25,143)
+  for(const y of [24,80]){
+    const a=13+y/12
+    poly(rust,-a,y,a,y,a+2.4,y+28,-a-2.4,y+28)
+  }
+  poly('#43203977',1,12,14,12,25,143,3,143)
+  poly('#09193166',9,12,14,12,25,143,16,143)
+  for(const y of [30,59,87,115]){
+    rect(ink,-5,y,6,11)
+    rect('#ffa952',-4,y+2,3,6)
+  }
+  rect(ink,-27,138,54,6)
+  poly(ink,-23,10,23,10,14,22,-14,22)
+  rect(ink,-23,3,46,1.5)
+  for(let x=-22;x<=22;x+=5.5)rect(ink,x,3,1,8)
+  rect(ink,-13,-12,26,22)
+  rect('#ffad36',-11,-9,22,16)
+  rect(ink,-1,-36,2,17)
+  oval(0,-34,2,2,cream)
+  poly(rust,-16,-13,0,-27,16,-13)
+  poly('#752d37',0,-27,16,-13,5,-13)
+  rect(ink,-17,-14,34,3)
+  halo(0,0,39,'#ffc039d9')
+  oval(0,0,7,7,'#ffffd8')
+  c.restore()
+}
+
+function wave(x,i,z){
+  const u=x/(18+z*43), phase=i*4.7
+  return sea+(h-sea)*z+(1+z*16)*(
+    .62*sin(u+phase-t*(.55+z))+.28*sin(2.3*u-t*1.7+phase)+.13*cos(4*u+t+phase))
+}
+function water(){
+  rect(gradient(sea,h,'#f49d72','#347d95','#0b4561','#07172f'),0,sea,w,h-sea)
+  const depth=h-sea,shore=Math.ceil(24*(48*unit/depth)**.625)
+  for(let i=0;i<26;i++){
+    if(i===shore)c.drawImage(coast,0,0,w,h)
+    const z=(i/24)**1.6
+    const y=sea+depth*z
+    c.beginPath()
+    for(let x=0;x<=w+4;x+=4)c.lineTo(x,wave(x,i,z))
+    c.lineTo(w,h+50)
+    c.lineTo(0,h+50)
+    c.fillStyle=gradient(y-12*z,y+depth*(.07+.1*z),'#54c2bf','#125473','#06182f')
+    c.globalAlpha=i>=shore?1:.15+1.3*z
+    c.fill()
+    c.strokeStyle='#92dedc'
+    c.lineWidth=.65+z*.75
+    c.stroke()
+    c.globalAlpha=1
+    for(let j=0;j<46;j++){
+      const b=(j*.618+i*.37)%1
+      const reflection=j<23
+      const width=2+b*(5+14*z)
+      const spread=2*b-1
+      const x=reflection?mx+spread**3*(.45+z)*min(w*.18,105)+sin(i*3+t)*12:w*b
+      const v=wave(x,i,z)+((j*73+i*11)%29)/29*(3+depth*.06*z)
+      c.globalAlpha=(.55+.45*cos(j*7.2+i*3.72+t*2.2+b*5))*(reflection?max(0,1-z*.72):.65)
+      oval(x,v,width,.4+z*1.2,reflection?(j%3?'#ffb766':'#fff4ad'):'#8ce8dc')
+    }
+    c.globalAlpha=1
+  }
+}
+function draw(){
+  c.drawImage(sky,0,0,w,sea+1)
+  c.save()
+  c.beginPath()
+  c.rect(0,0,w,sea)
+  c.clip()
+  c.translate(tx,ty)
+  c.rotate(-.09+.19*sin(.45*t))
+  const beam=c.createLinearGradient(0,0,-tx,0)
+  beam.addColorStop(0,'#fff8bcef')
+  beam.addColorStop(.5,'#ffe9a556')
+  beam.addColorStop(1,'#ffefbc00')
+  poly(beam,0,-5*unit,-tx,-tx*.105,-tx,tx*.105,0,5*unit)
+  c.restore()
+  water()
+}
+function resize(){
+  const width=max(1,canvas.clientWidth),height=max(1,canvas.clientHeight)
+  const d=min(devicePixelRatio,2,Math.sqrt(4000000/(width*height)))
+  const scale=min(height/600,width/480)
+  w=width/scale
+  h=height/scale
+  sea=h*.58
+  mx=w*.305
+  tx=w*.724
+  unit=min(h/600,w/490)
+  ty=sea-170*unit
+  for(const layer of [sky,coast,canvas]){
+    layer.width=max(1,Math.round(width*d))
+    const size=layer===sky?sea+1:h
+    layer.height=max(1,Math.round(size*scale*d))
+    c=layer.getContext('2d')
+    c.setTransform(layer.width/w,0,0,layer.height/size,0,0)
+    if(layer===sky)paintSky()
+    if(layer===coast)paintCoast()
+  }
+  draw()
+}
+function tick(now){
+  t+=min(now-last,70)/1000
+  last=now
+  draw()
+  frame=requestAnimationFrame(tick)
+}
+function play(active){
+  playing=active
+  cancelAnimationFrame(frame)
+  last=performance.now()
+  if(playing)frame=requestAnimationFrame(tick)
+  button.textContent=playing?'暂停动画':'继续动画'
+}
+button.onclick=()=>play(!playing)
+motion.onchange=()=>play(!motion.matches)
+addEventListener('resize',resize)
+resize()
+play(!motion.matches)
+</script>
+</html>
